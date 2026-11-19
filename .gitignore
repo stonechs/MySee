@@ -1,0 +1,6 @@
+# Local scratch files and downloaded compiler/source inspection artifacts
+/work/
+
+# Python caches
+__pycache__/
+*.py[cod]
