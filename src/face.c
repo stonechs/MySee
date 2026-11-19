@@ -21,7 +21,7 @@ int face_detect(const Picture *p,RECT *crop,RECT *faces,int max_faces){
     unsigned short ns,nf; size_t off; unsigned char *gray=NULL; int *ii=NULL;uint64_t *sqii=NULL;
     crop->left=0;crop->top=0;crop->right=p->w;crop->bottom=p->h;
     /* Keep small faces visible in group photos while bounding the per-photo work. */
-    if(p->w>640||p->h>640){float k=640.0f/(p->w>p->h?p->w:p->h);sw=(int)(p->w*k);sh=(int)(p->h*k);}
+    if(p->w>320||p->h>320){float k=320.0f/(p->w>p->h?p->w:p->h);sw=(int)(p->w*k);sh=(int)(p->h*k);}
     if(sw<24||sh<24)return 0;
     ns=u16(m+10);nf=u16(m+12); off=14+(size_t)nf*4;
     gray=(unsigned char*)malloc((size_t)sw*sh);ii=(int*)calloc((size_t)(sw+1)*(sh+1),sizeof(int));sqii=(uint64_t*)calloc((size_t)(sw+1)*(sh+1),sizeof(uint64_t));
