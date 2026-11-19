@@ -25,7 +25,8 @@ int image_load(const wchar_t *path, Picture *out) {
         stbi_image_free(rgb);
     }
     out->w=w;out->h=h;out->has_face=0;
-    out->has_face=face_protect_crop(out,w,h,&out->face);
+    out->has_face=face_detect(out,&out->face);
+    if(!out->has_face){out->face.left=0;out->face.top=0;out->face.right=w;out->face.bottom=h;}
     return 1;
 }
 void image_free(Picture *p){if(p->bgra)free(p->bgra);p->bgra=NULL;p->w=p->h=0;}

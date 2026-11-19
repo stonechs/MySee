@@ -1,0 +1,71 @@
+#ifdef MYSEE_NO_FACE
+#include "viewer.h"
+int face_detect(const Picture *p,RECT *box){(void)p;(void)box;return 0;}
+#else
+#include "viewer.h"
+#include "lbp_model.h"
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+
+typedef struct { float threshold; unsigned short count; } Stage;
+typedef struct { float cx,cy,w,h,score; unsigned short votes; } FaceHit;
+static unsigned short u16(const unsigned char*p){return (unsigned short)(p[0]|p[1]<<8);}
+static unsigned int u32(const unsigned char*p){return (unsigned int)p[0]|(unsigned int)p[1]<<8|(unsigned int)p[2]<<16|(unsigned int)p[3]<<24;}
+static int rectsum(const int *ii,int stride,int x,int y,int w,int h){const int *a=ii+y*stride+x,*b=a+w,*c=a+h*stride,*d=c+w;return *a-*b-*c+*d;}
+static uint64_t rectsum64(const uint64_t *ii,int stride,int x,int y,int w,int h){const uint64_t *a=ii+y*stride+x,*b=a+w,*c=a+h*stride,*d=c+w;return *a-*b-*c+*d;}
+
+/* Returns the largest face-like window; it is a lightweight frontal-face heuristic. */
+int face_detect(const Picture *p,RECT *crop){
+    const unsigned char *m=mysee_lbp_model; int sw=p->w,sh=p->h,x,y,found=0,hit_count=0,best_hit=-1; FaceHit hits[64];RECT face={0,0,0,0};
+    unsigned short ns,nf; size_t off; unsigned char *gray=NULL; int *ii=NULL;uint64_t *sqii=NULL;
+    crop->left=0;crop->top=0;crop->right=p->w;crop->bottom=p->h;
+    if(p->w>320||p->h>320){float k=320.0f/(p->w>p->h?p->w:p->h);sw=(int)(p->w*k);sh=(int)(p->h*k);}
+    if(sw<24||sh<24)return 0;
+    ns=u16(m+10);nf=u16(m+12); off=14+(size_t)nf*4;
+    gray=(unsigned char*)malloc((size_t)sw*sh);ii=(int*)calloc((size_t)(sw+1)*(sh+1),sizeof(int));sqii=(uint64_t*)calloc((size_t)(sw+1)*(sh+1),sizeof(uint64_t));
+    if(!gray||!ii||!sqii)goto done;
+    for(y=0;y<sh;y++)for(x=0;x<sw;x++){
+        int sx=x*p->w/sw,sy=y*p->h/sh;const unsigned char*q=p->bgra+((size_t)sy*p->w+sx)*4;
+        gray[(size_t)y*sw+x]=(unsigned char)((q[2]*77+q[1]*150+q[0]*29)>>8);
+    }
+    /* Evaluate at several nearest-neighbor pyramid scales, matching the model's 24x24 base window. */
+    {float factor;for(factor=1.0f;factor<=(float)(sw<sh?sw:sh)/24.0f;factor*=1.2f){
+        int iw=(int)(sw/factor+0.5f),ih=(int)(sh/factor+0.5f),stride=iw+1;unsigned short s;
+        if(iw<24||ih<24)break;
+        memset(ii,0,(size_t)stride*(ih+1)*sizeof(int));memset(sqii,0,(size_t)stride*(ih+1)*sizeof(uint64_t));
+        for(y=0;y<ih;y++){int row=0;uint64_t row2=0;for(x=0;x<iw;x++){int sx=(int)(x*factor),sy=(int)(y*factor);unsigned v=gray[(size_t)sy*sw+sx];row+=(int)v;row2+=(uint64_t)v*v;ii[(size_t)(y+1)*stride+x+1]=ii[(size_t)y*stride+x+1]+row;sqii[(size_t)(y+1)*stride+x+1]=sqii[(size_t)y*stride+x+1]+row2;}}
+        for(y=0;y<=ih-24;y+=4)for(x=0;x<=iw-24;x+=4){int pass=1;size_t q=off;int cat;float quality=0;int sum24=rectsum(ii,stride,x,y,24,24);uint64_t sq24=rectsum64(sqii,stride,x,y,24,24);if(sq24-(uint64_t)sum24*sum24/576<120)continue;
+            for(s=0;s<ns&&pass;s++){
+                float sum=0,threshold;unsigned short n,t;memcpy(&threshold,m+q,4);n=u16(m+q+4);q+=6;
+                for(t=0;t<n;t++,q+=52){const unsigned char *node=m+q;unsigned fi=u32(node+8);const unsigned char *f=m+14+(size_t)fi*4;int fx=f[0],fy=f[1],fw=f[2],fh=f[3];
+                    int v[9],cx,cy,bits;for(cy=0;cy<3;cy++)for(cx=0;cx<3;cx++)v[cy*3+cx]=rectsum(ii,stride,x+fx+cx*fw,y+fy+cy*fh,fw,fh);
+                    cat=(v[0]>=v[4]?128:0)|(v[1]>=v[4]?64:0)|(v[2]>=v[4]?32:0)|(v[5]>=v[4]?16:0)|(v[8]>=v[4]?8:0)|(v[7]>=v[4]?4:0)|(v[6]>=v[4]?2:0)|(v[3]>=v[4]?1:0);
+                    bits=(int)u32(node+12+(size_t)(cat>>5)*4);sum+=((bits>>(cat&31))&1)?*(const float*)(node+44):*(const float*)(node+48);
+                }
+                quality+=sum-threshold;if(sum<threshold-0.0001f)pass=0;
+            }
+            if(pass){float fx=x*factor*p->w/sw,fy=y*factor*p->h/sh,fw=24*factor*p->w/sw,fh=24*factor*p->h/sh;int hi;
+                for(hi=0;hi<hit_count;hi++){float lim=(fw>hits[hi].w?fw:hits[hi].w)*0.32f,ratio=fw/hits[hi].w;if(ratio>0.72f&&ratio<1.4f&&fabsf(fx+fw*0.5f-hits[hi].cx)<lim&&fabsf(fy+fh*0.5f-hits[hi].cy)<lim)break;}
+                if(hi==hit_count&&hit_count<64){hits[hi].cx=fx+fw*0.5f;hits[hi].cy=fy+fh*0.5f;hits[hi].w=fw;hits[hi].h=fh;hits[hi].score=quality;hits[hi].votes=0;hit_count++;}
+                if(hi<hit_count){FaceHit*h=&hits[hi];float n=(float)h->votes;h->cx=(h->cx*n+fx+fw*0.5f)/(n+1);h->cy=(h->cy*n+fy+fh*0.5f)/(n+1);h->w=(h->w*n+fw)/(n+1);h->h=(h->h*n+fh)/(n+1);h->votes++;if(quality>h->score)h->score=quality;}
+            }
+        }
+    }}
+    for(x=0;x<hit_count;x++)if(best_hit<0||hits[x].votes>hits[best_hit].votes||(hits[x].votes==hits[best_hit].votes&&hits[x].score>hits[best_hit].score))best_hit=x;
+    if(best_hit>=0&&hits[best_hit].votes>=1){FaceHit*h=&hits[best_hit];face.left=(int)(h->cx-h->w*0.5f);face.right=(int)(h->cx+h->w*0.5f);face.top=(int)(h->cy-h->h*0.5f);face.bottom=(int)(h->cy+h->h*0.5f);found=1;}
+    if(found)*crop=face;
+done: if(gray)free(gray);if(ii)free(ii);if(sqii)free(sqii);return found;
+}
+#endif
+void face_layout_crop(int iw,int ih,RECT face,int tw,int th,RECT *crop){
+    float ar,cx,cy,fw,fh,cw,ch;int w,h,l,t;
+    if(tw<=0||th<=0||iw<=0||ih<=0){crop->left=0;crop->top=0;crop->right=iw;crop->bottom=ih;return;}
+    ar=(float)tw/th;cx=(face.left+face.right)*0.5f;cy=(face.top+face.bottom)*0.5f;
+    fw=(float)(face.right-face.left);fh=(float)(face.bottom-face.top);cw=fw*2.6f;ch=fh*2.8f;
+    if(cw/ch<ar)cw=ch*ar;else ch=cw/ar;
+    if(cw>iw){cw=(float)iw;ch=cw/ar;}if(ch>ih){ch=(float)ih;cw=ch*ar;}if(cw>iw){cw=(float)iw;ch=cw/ar;}
+    w=(int)cw;h=(int)ch;l=(int)(cx-w*0.5f);t=(int)(cy-h*0.5f);
+    if(l<0)l=0;if(t<0)t=0;if(l+w>iw)l=iw-w;if(t+h>ih)t=ih-h;
+    crop->left=l;crop->top=t;crop->right=l+w;crop->bottom=t+h;
+}

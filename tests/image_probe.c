@@ -1,3 +1,3 @@
 #include <stdio.h>
 #include "viewer.h"
-int wmain(int argc,wchar_t**argv){Picture p={0};if(argc!=2)return 2;if(!image_load(argv[1],&p)){wprintf(L"decode_failed\n");return 1;}wprintf(L"jpeg=%dx%d face_detected=%d protected_crop=%ld,%ld,%ld,%ld\n",p.w,p.h,p.has_face,p.face.left,p.face.top,p.face.right,p.face.bottom);image_free(&p);return 0;}
+int wmain(int argc,wchar_t**argv){Picture p={0};RECT crop;if(argc!=2)return 2;if(!image_load(argv[1],&p)){wprintf(L"decode_failed\n");return 1;}crop=p.face;if(p.has_face){face_layout_crop(p.w,p.h,p.face,16,9,&crop);if(crop.left>p.face.left||crop.top>p.face.top||crop.right<p.face.right||crop.bottom<p.face.bottom){image_free(&p);return 3;}}wprintf(L"jpeg=%dx%d face_detected=%d face_box=%ld,%ld,%ld,%ld protected_crop_16x9=%ld,%ld,%ld,%ld\n",p.w,p.h,p.has_face,p.face.left,p.face.top,p.face.right,p.face.bottom,crop.left,crop.top,crop.right,crop.bottom);image_free(&p);return 0;}
