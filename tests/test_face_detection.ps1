@@ -12,8 +12,10 @@ foreach($arch in @('x86','x64')){
     $result=& $probe $case.Path
     if($LASTEXITCODE -ne 0){throw "$arch $($case.Label): probe failed ($LASTEXITCODE)"}
     $text=$result -join "`n"
-    if($text -notmatch "face_detected=$($case.Expected)\b"){throw "$arch $($case.Label): unexpected result: $text"}
-    if($case.Expected -eq 1 -and $text -notmatch 'protected_crop_16x9=\d+,\d+,\d+,\d+'){throw "$arch $($case.Label): missing protected crop"}
-    Write-Output "PASS $arch $($case.Label) face_detected=$($case.Expected)"
+    if($text -notmatch 'face_count=(\d+)'){throw "$arch $($case.Label): missing face count: $text"}
+    $count=[int]$Matches[1]
+    if(($case.Expected -eq 1 -and $count -lt 1) -or ($case.Expected -eq 0 -and $count -ne 0)){throw "$arch $($case.Label): unexpected result: $text"}
+    # The probe exits with code 3 if any detected box falls outside its chosen crop.
+    Write-Output "PASS $arch $($case.Label) faces=$count; detected boxes retained by crop"
   }
 }

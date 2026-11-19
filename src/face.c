@@ -1,6 +1,6 @@
 #ifdef MYSEE_NO_FACE
 #include "viewer.h"
-int face_detect(const Picture *p,RECT *box){(void)p;(void)box;return 0;}
+int face_detect(const Picture *p,RECT *box,RECT *faces,int max_faces){(void)p;(void)box;(void)faces;(void)max_faces;return 0;}
 #else
 #include "viewer.h"
 #include "lbp_model.h"
@@ -16,7 +16,7 @@ static int rectsum(const int *ii,int stride,int x,int y,int w,int h){const int *
 static uint64_t rectsum64(const uint64_t *ii,int stride,int x,int y,int w,int h){const uint64_t *a=ii+y*stride+x,*b=a+w,*c=a+h*stride,*d=c+w;return *a-*b-*c+*d;}
 
 /* Returns the largest face-like window; it is a lightweight frontal-face heuristic. */
-int face_detect(const Picture *p,RECT *crop){
+int face_detect(const Picture *p,RECT *crop,RECT *faces,int max_faces){
     const unsigned char *m=mysee_lbp_model; int sw=p->w,sh=p->h,x,y,found=0,hit_count=0,best_hit=-1; FaceHit hits[64];RECT face={0,0,0,0};
     unsigned short ns,nf; size_t off; unsigned char *gray=NULL; int *ii=NULL;uint64_t *sqii=NULL;
     crop->left=0;crop->top=0;crop->right=p->w;crop->bottom=p->h;
@@ -53,21 +53,36 @@ int face_detect(const Picture *p,RECT *crop){
             }
         }
     }}
-    /* Protect the group rather than centering the crop on just one detected face. */
-    for(x=0;x<hit_count;x++)if(hits[x].votes>=2){int l=(int)(hits[x].cx-hits[x].w*0.5f),r=(int)(hits[x].cx+hits[x].w*0.5f),t=(int)(hits[x].cy-hits[x].h*0.5f),b=(int)(hits[x].cy+hits[x].h*0.5f);if(!found){face.left=l;face.right=r;face.top=t;face.bottom=b;found=1;}else{if(l<face.left)face.left=l;if(r>face.right)face.right=r;if(t<face.top)face.top=t;if(b>face.bottom)face.bottom=b;}}
-    if(!found){for(x=0;x<hit_count;x++)if(best_hit<0||hits[x].votes>hits[best_hit].votes||(hits[x].votes==hits[best_hit].votes&&hits[x].score>hits[best_hit].score))best_hit=x;if(best_hit>=0&&hits[best_hit].votes>=1){FaceHit*h=&hits[best_hit];face.left=(int)(h->cx-h->w*0.5f);face.right=(int)(h->cx+h->w*0.5f);face.top=(int)(h->cy-h->h*0.5f);face.bottom=(int)(h->cy+h->h*0.5f);found=1;}}
+    /* Return stable individual boxes so the cropper and overlay use the same detections. */
+    for(x=0;x<hit_count;x++)if(hits[x].votes>=2&&found<max_faces){RECT r;r.left=(int)(hits[x].cx-hits[x].w*0.5f);r.right=(int)(hits[x].cx+hits[x].w*0.5f);r.top=(int)(hits[x].cy-hits[x].h*0.5f);r.bottom=(int)(hits[x].cy+hits[x].h*0.5f);faces[found++]=r;if(found==1)face=r;else{if(r.left<face.left)face.left=r.left;if(r.right>face.right)face.right=r.right;if(r.top<face.top)face.top=r.top;if(r.bottom>face.bottom)face.bottom=r.bottom;}}
+    if(!found){for(x=0;x<hit_count;x++)if(best_hit<0||hits[x].votes>hits[best_hit].votes||(hits[x].votes==hits[best_hit].votes&&hits[x].score>hits[best_hit].score))best_hit=x;if(best_hit>=0&&hits[best_hit].votes>=1){FaceHit*h=&hits[best_hit];face.left=(int)(h->cx-h->w*0.5f);face.right=(int)(h->cx+h->w*0.5f);face.top=(int)(h->cy-h->h*0.5f);face.bottom=(int)(h->cy+h->h*0.5f);faces[found++]=face;}}
     if(found)*crop=face;
 done: if(gray)free(gray);if(ii)free(ii);if(sqii)free(sqii);return found;
 }
 #endif
-void face_layout_crop(int iw,int ih,RECT face,int tw,int th,RECT *crop){
-    float ar,cx,cy,fw,fh,cw,ch;int w,h,l,t;
+void face_layout_crop(int iw,int ih,const RECT *faces,int face_count,int tw,int th,RECT *crop){
+    int cw,ch,maxx,maxy,nx=0,ny=0,i,xi,yi,bestx=0,besty=0;int xs[3+MYSEE_MAX_FACES*3],ys[3+MYSEE_MAX_FACES*3];double best=-1.0;
     if(tw<=0||th<=0||iw<=0||ih<=0){crop->left=0;crop->top=0;crop->right=iw;crop->bottom=ih;return;}
-    ar=(float)tw/th;cx=(face.left+face.right)*0.5f;cy=(face.top+face.bottom)*0.5f;
-    fw=(float)(face.right-face.left);fh=(float)(face.bottom-face.top);cw=fw*2.6f;ch=fh*2.8f;
-    if(cw/ch<ar)cw=ch*ar;else ch=cw/ar;
-    if(cw>iw){cw=(float)iw;ch=cw/ar;}if(ch>ih){ch=(float)ih;cw=ch*ar;}if(cw>iw){cw=(float)iw;ch=cw/ar;}
-    w=(int)cw;h=(int)ch;l=(int)(cx-w*0.5f);t=(int)(cy-h*0.5f);
-    if(l<0)l=0;if(t<0)t=0;if(l+w>iw)l=iw-w;if(t+h>ih)t=ih-h;
-    crop->left=l;crop->top=t;crop->right=l+w;crop->bottom=t+h;
+    /* Use the largest target-aspect crop, so the photo fills the cell without face-driven zoom. */
+    if((int64_t)iw*th>(int64_t)ih*tw){ch=ih;cw=(int)((int64_t)ih*tw/th);}else{cw=iw;ch=(int)((int64_t)iw*th/tw);}
+    if(cw<1)cw=1;if(ch<1)ch=1;maxx=iw-cw;maxy=ih-ch;
+    xs[nx++]=0;xs[nx++]=maxx;ys[ny++]=0;ys[ny++]=maxy;xs[nx++]=maxx/2;ys[ny++]=maxy/2;
+    if(face_count>MYSEE_MAX_FACES)face_count=MYSEE_MAX_FACES;
+    for(i=0;i<face_count;i++){
+        int candx[3]={(faces[i].left+faces[i].right)/2-cw/2,faces[i].left,faces[i].right-cw};
+        int candy[3]={(faces[i].top+faces[i].bottom)/2-ch/2,faces[i].top,faces[i].bottom-ch},k;
+        for(k=0;k<3;k++){if(candx[k]<0)candx[k]=0;if(candx[k]>maxx)candx[k]=maxx;if(candy[k]<0)candy[k]=0;if(candy[k]>maxy)candy[k]=maxy;xs[nx++]=candx[k];ys[ny++]=candy[k];}
+    }
+    for(yi=0;yi<ny;yi++)for(xi=0;xi<nx;xi++){
+        int full=0,x=xs[xi],y=ys[yi];double coverage=0.0,center_shift;
+        for(i=0;i<face_count;i++){
+            int l=faces[i].left>x?faces[i].left:x,t=faces[i].top>y?faces[i].top:y;
+            int r=faces[i].right<x+cw?faces[i].right:x+cw,b=faces[i].bottom<y+ch?faces[i].bottom:y+ch;
+            int area=(faces[i].right-faces[i].left)*(faces[i].bottom-faces[i].top),inside=(r>l&&b>t)?(r-l)*(b-t):0;
+            if(area>0){double ratio=(double)inside/area;coverage+=ratio;if(ratio>0.999)full++;}
+        }
+        center_shift=(double)abs(x-maxx/2)+abs(y-maxy/2);
+        {double score=full*1000000.0+coverage*1000.0-center_shift;if(score>best){best=score;bestx=x;besty=y;}}
+    }
+    crop->left=bestx;crop->top=besty;crop->right=bestx+cw;crop->bottom=besty+ch;
 }

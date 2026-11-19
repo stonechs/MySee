@@ -24,9 +24,9 @@ int image_load(const wchar_t *path, Picture *out) {
         for(i=0;i<pixels;i++){out->bgra[i*4]=rgb[i*3+2];out->bgra[i*4+1]=rgb[i*3+1];out->bgra[i*4+2]=rgb[i*3];out->bgra[i*4+3]=0;}
         stbi_image_free(rgb);
     }
-    out->w=w;out->h=h;out->has_face=0;
-    out->has_face=face_detect(out,&out->face);
+    out->w=w;out->h=h;out->has_face=0;out->face_count=0;
+    out->face_count=face_detect(out,&out->face,out->faces,MYSEE_MAX_FACES);out->has_face=out->face_count>0;
     if(!out->has_face){out->face.left=0;out->face.top=0;out->face.right=w;out->face.bottom=h;}
     return 1;
 }
-void image_free(Picture *p){if(p->bgra)free(p->bgra);p->bgra=NULL;p->w=p->h=0;}
+void image_free(Picture *p){if(p->bgra)free(p->bgra);p->bgra=NULL;p->w=p->h=0;p->face_count=0;p->has_face=0;}
