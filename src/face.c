@@ -20,7 +20,8 @@ int face_detect(const Picture *p,RECT *crop){
     const unsigned char *m=mysee_lbp_model; int sw=p->w,sh=p->h,x,y,found=0,hit_count=0,best_hit=-1; FaceHit hits[64];RECT face={0,0,0,0};
     unsigned short ns,nf; size_t off; unsigned char *gray=NULL; int *ii=NULL;uint64_t *sqii=NULL;
     crop->left=0;crop->top=0;crop->right=p->w;crop->bottom=p->h;
-    if(p->w>320||p->h>320){float k=320.0f/(p->w>p->h?p->w:p->h);sw=(int)(p->w*k);sh=(int)(p->h*k);}
+    /* Keep small faces visible in group photos while bounding the per-photo work. */
+    if(p->w>640||p->h>640){float k=640.0f/(p->w>p->h?p->w:p->h);sw=(int)(p->w*k);sh=(int)(p->h*k);}
     if(sw<24||sh<24)return 0;
     ns=u16(m+10);nf=u16(m+12); off=14+(size_t)nf*4;
     gray=(unsigned char*)malloc((size_t)sw*sh);ii=(int*)calloc((size_t)(sw+1)*(sh+1),sizeof(int));sqii=(uint64_t*)calloc((size_t)(sw+1)*(sh+1),sizeof(uint64_t));
@@ -30,12 +31,12 @@ int face_detect(const Picture *p,RECT *crop){
         gray[(size_t)y*sw+x]=(unsigned char)((q[2]*77+q[1]*150+q[0]*29)>>8);
     }
     /* Evaluate at several nearest-neighbor pyramid scales, matching the model's 24x24 base window. */
-    {float factor;for(factor=1.0f;factor<=(float)(sw<sh?sw:sh)/24.0f;factor*=1.2f){
+    {float factor;for(factor=1.0f;factor<=(float)(sw<sh?sw:sh)/24.0f;factor*=1.1f){
         int iw=(int)(sw/factor+0.5f),ih=(int)(sh/factor+0.5f),stride=iw+1;unsigned short s;
         if(iw<24||ih<24)break;
         memset(ii,0,(size_t)stride*(ih+1)*sizeof(int));memset(sqii,0,(size_t)stride*(ih+1)*sizeof(uint64_t));
         for(y=0;y<ih;y++){int row=0;uint64_t row2=0;for(x=0;x<iw;x++){int sx=(int)(x*factor),sy=(int)(y*factor);unsigned v=gray[(size_t)sy*sw+sx];row+=(int)v;row2+=(uint64_t)v*v;ii[(size_t)(y+1)*stride+x+1]=ii[(size_t)y*stride+x+1]+row;sqii[(size_t)(y+1)*stride+x+1]=sqii[(size_t)y*stride+x+1]+row2;}}
-        for(y=0;y<=ih-24;y+=4)for(x=0;x<=iw-24;x+=4){int pass=1;size_t q=off;int cat;float quality=0;int sum24=rectsum(ii,stride,x,y,24,24);uint64_t sq24=rectsum64(sqii,stride,x,y,24,24);if(sq24-(uint64_t)sum24*sum24/576<120)continue;
+        for(y=0;y<=ih-24;y+=2)for(x=0;x<=iw-24;x+=2){int pass=1;size_t q=off;int cat;float quality=0;int sum24=rectsum(ii,stride,x,y,24,24);uint64_t sq24=rectsum64(sqii,stride,x,y,24,24);if(sq24-(uint64_t)sum24*sum24/576<120)continue;
             for(s=0;s<ns&&pass;s++){
                 float sum=0,threshold;unsigned short n,t;memcpy(&threshold,m+q,4);n=u16(m+q+4);q+=6;
                 for(t=0;t<n;t++,q+=52){const unsigned char *node=m+q;unsigned fi=u32(node+8);const unsigned char *f=m+14+(size_t)fi*4;int fx=f[0],fy=f[1],fw=f[2],fh=f[3];
@@ -52,8 +53,9 @@ int face_detect(const Picture *p,RECT *crop){
             }
         }
     }}
-    for(x=0;x<hit_count;x++)if(best_hit<0||hits[x].votes>hits[best_hit].votes||(hits[x].votes==hits[best_hit].votes&&hits[x].score>hits[best_hit].score))best_hit=x;
-    if(best_hit>=0&&hits[best_hit].votes>=1){FaceHit*h=&hits[best_hit];face.left=(int)(h->cx-h->w*0.5f);face.right=(int)(h->cx+h->w*0.5f);face.top=(int)(h->cy-h->h*0.5f);face.bottom=(int)(h->cy+h->h*0.5f);found=1;}
+    /* Protect the group rather than centering the crop on just one detected face. */
+    for(x=0;x<hit_count;x++)if(hits[x].votes>=2){int l=(int)(hits[x].cx-hits[x].w*0.5f),r=(int)(hits[x].cx+hits[x].w*0.5f),t=(int)(hits[x].cy-hits[x].h*0.5f),b=(int)(hits[x].cy+hits[x].h*0.5f);if(!found){face.left=l;face.right=r;face.top=t;face.bottom=b;found=1;}else{if(l<face.left)face.left=l;if(r>face.right)face.right=r;if(t<face.top)face.top=t;if(b>face.bottom)face.bottom=b;}}
+    if(!found){for(x=0;x<hit_count;x++)if(best_hit<0||hits[x].votes>hits[best_hit].votes||(hits[x].votes==hits[best_hit].votes&&hits[x].score>hits[best_hit].score))best_hit=x;if(best_hit>=0&&hits[best_hit].votes>=1){FaceHit*h=&hits[best_hit];face.left=(int)(h->cx-h->w*0.5f);face.right=(int)(h->cx+h->w*0.5f);face.top=(int)(h->cy-h->h*0.5f);face.bottom=(int)(h->cy+h->h*0.5f);found=1;}}
     if(found)*crop=face;
 done: if(gray)free(gray);if(ii)free(ii);if(sqii)free(sqii);return found;
 }
