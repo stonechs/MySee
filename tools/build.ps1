@@ -1,0 +1,20 @@
+param([ValidateSet('x86','x64','all')][string]$Arch='all')
+$ErrorActionPreference='Stop'
+$x86='D:\tools\winlibs-i686\toolchain\mingw32\bin\gcc.exe'
+$x64=(Get-Command gcc -ErrorAction Stop).Source
+$arches=if($Arch -eq 'all'){@('x86','x64')}else{@($Arch)}
+foreach($a in $arches){
+  $gcc=if($a -eq 'x86'){$x86}else{$x64}
+  if(-not(Test-Path $gcc)){throw "Missing $a compiler: $gcc"}
+  $out="build\$a\MySee.exe"
+  $map="reports\MySee-$a.map"
+  New-Item -ItemType Directory -Force "build\$a",reports | Out-Null
+  $threadFlags=@();if($a -eq 'x86'){$threadFlags=@('-no-pthread','-Wl,--start-group,-Bstatic','-lgcc_eh','-lwinpthread','-Wl,-Bdynamic,--end-group')}
+  & $gcc -std=c11 -Os -flto -municode -mwindows -ffunction-sections -fdata-sections -fno-unwind-tables -fno-asynchronous-unwind-tables `
+    -Iinclude -Ithird_party -Isrc src\main.c src\image.c src\face.c `
+    -o $out '-Wl,--gc-sections' '-Wl,--strip-all' '-Wl,--no-insert-timestamp' `
+    "-Wl,-Map,$map" -static-libgcc @threadFlags -luser32 -lgdi32 -lole32 -lmfreadwrite -lmfplat -lmfuuid
+  if($LASTEXITCODE -ne 0){throw "$a build failed"}
+  $file=Get-Item $out
+  "${a}: $($file.Length) bytes ($([math]::Round($file.Length/1024,2)) KiB)"
+}

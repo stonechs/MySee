@@ -1,0 +1,70 @@
+#define COBJMACROS
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#ifndef MYSEE_NO_MF
+#include <mfapi.h>
+#include <mfidl.h>
+#include <mfreadwrite.h>
+#endif
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include "viewer.h"
+
+#define MAX_ITEMS 512
+#define TIMER_ID 1
+typedef struct { wchar_t path[MAX_PATH]; int video; } Item;
+static Item *items;static int item_count,photo_count,video_count;
+static Picture pics[4];static int pic_count,photo_cursor,layout_id,video_phase,fullscreen=1;
+static HWND hwnd;
+#ifndef MYSEE_NO_MF
+static IMFSourceReader *reader;
+#define MYSEE_READER_OPEN (reader!=NULL)
+#else
+#define MYSEE_READER_OPEN 0
+#endif
+static unsigned char *video_pixels;static int vw,vh,vstride;
+static ULONGLONG next_slide,video_due,video_clock_start;static int video_have_clock;
+#ifndef MYSEE_NO_MF
+static LONGLONG video_first_timestamp;static int mf_started;
+#endif
+static const int layouts[5][4][4]={
+ {{0,0,1000,1000}},
+ {{0,0,500,1000},{500,0,500,1000}},
+ {{0,0,500,500},{500,0,500,500},{0,500,500,500},{500,500,500,500}},
+ {{0,0,660,1000},{660,0,340,500},{660,500,340,500}},
+ {{0,0,620,1000},{620,0,380,330},{620,330,380,340},{620,670,380,330}}
+};
+static void path_copy(wchar_t*d,const wchar_t*s){size_t i=0;if(!s){d[0]=0;return;}while(i<MAX_PATH-1&&s[i]){d[i]=s[i];i++;}d[i]=0;}
+static void path_join(wchar_t*d,const wchar_t*a,const wchar_t*b){size_t i=0,j=0;while(i<MAX_PATH-1&&a[i]){d[i]=a[i];i++;}if(i&&i<MAX_PATH-1&&d[i-1]!=L'\\'&&d[i-1]!=L'/')d[i++]=L'\\';while(i<MAX_PATH-1&&b[j])d[i++]=b[j++];d[i]=0;}
+static void parse_folder_arg(wchar_t*d,const wchar_t*s){size_t i=0;if(!s||!*s){d[0]=0;return;}while(*s==L' '||*s==L'\t')s++;if(*s==L'"')s++;while(i<MAX_PATH-1&&s[i]&&s[i]!=L'"'&&s[i]!=L' '&&s[i]!=L'\t'){d[i]=s[i];i++;}d[i]=0;}
+static int slots_for(int l){return l==0?1:l==1?2:l==2||l==4?4:3;}
+static int endswith(const wchar_t*s,const wchar_t*ext){size_t a=wcslen(s),b=wcslen(ext);return a>=b&&!lstrcmpiW(s+a-b,ext);}
+static void scan_dir(const wchar_t*dir){WIN32_FIND_DATAW fd;wchar_t pat[MAX_PATH];HANDLE h;path_join(pat,dir,L"*");h=FindFirstFileW(pat,&fd);if(h==INVALID_HANDLE_VALUE)return;do{int v;if(fd.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)continue;v=endswith(fd.cFileName,L".mp4");if(!v&&!endswith(fd.cFileName,L".jpg")&&!endswith(fd.cFileName,L".jpeg"))continue;if(item_count>=MAX_ITEMS)break;path_join(items[item_count].path,dir,fd.cFileName);items[item_count].video=v;item_count++;if(v)video_count++;else photo_count++;}while(FindNextFileW(h,&fd));FindClose(h);}
+static int find_nth(int video,int n){int i;for(i=0;i<item_count;i++)if(items[i].video==video){if(!n--)return i;}return -1;}
+#ifdef MYSEE_NO_MF
+static void release_video(void){free(video_pixels);video_pixels=NULL;vw=vh=vstride=0;}
+static int open_video(void){return 0;}
+static void read_video(void){}
+#else
+static void release_video(void){if(reader){IMFSourceReader_Release(reader);reader=NULL;}free(video_pixels);video_pixels=NULL;vw=vh=vstride=0;}
+static int open_video(void){IMFAttributes*a=NULL;IMFMediaType*t=NULL;HRESULT hr;int idx=find_nth(1,0);release_video();video_have_clock=0;video_due=0;if(idx<0)return 0;hr=MFCreateAttributes(&a,1);if(FAILED(hr))return 0;IMFAttributes_SetUINT32(a,&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING,TRUE);hr=MFCreateSourceReaderFromURL(items[idx].path,a,&reader);IMFAttributes_Release(a);if(FAILED(hr)){reader=NULL;return 0;}IMFSourceReader_SetStreamSelection(reader,MF_SOURCE_READER_ALL_STREAMS,FALSE);IMFSourceReader_SetStreamSelection(reader,MF_SOURCE_READER_FIRST_VIDEO_STREAM,TRUE);hr=MFCreateMediaType(&t);if(SUCCEEDED(hr))hr=IMFMediaType_SetGUID(t,&MF_MT_MAJOR_TYPE,&MFMediaType_Video);if(SUCCEEDED(hr))hr=IMFMediaType_SetGUID(t,&MF_MT_SUBTYPE,&MFVideoFormat_RGB32);if(SUCCEEDED(hr))hr=IMFSourceReader_SetCurrentMediaType(reader,MF_SOURCE_READER_FIRST_VIDEO_STREAM,NULL,t);if(t)IMFMediaType_Release(t);if(FAILED(hr)){release_video();return 0;}hr=IMFSourceReader_GetCurrentMediaType(reader,MF_SOURCE_READER_FIRST_VIDEO_STREAM,&t);if(SUCCEEDED(hr)){UINT64 z=0;IMFMediaType_GetUINT64(t,&MF_MT_FRAME_SIZE,&z);vw=(int)(z>>32);vh=(int)z;IMFMediaType_GetUINT32(t,&MF_MT_DEFAULT_STRIDE,(UINT32*)&vstride);IMFMediaType_Release(t);}if(vstride<0)vstride=-vstride;if(vw<=0||vh<=0){release_video();return 0;}video_pixels=(unsigned char*)malloc((size_t)vw*vh*4);return video_pixels!=NULL;}
+static void read_video(void){IMFSample*s=NULL;IMFMediaBuffer*b=NULL;BYTE*data=NULL;DWORD flags=0,max=0,cur=0;LONGLONG timestamp=0;HRESULT hr;if(!reader||!video_pixels)return;hr=IMFSourceReader_ReadSample(reader,MF_SOURCE_READER_FIRST_VIDEO_STREAM,0,NULL,&flags,&timestamp,&s);if(FAILED(hr))return;if(flags&MF_SOURCE_READERF_ENDOFSTREAM){open_video();return;}if(!s)return;IMFSample_ConvertToContiguousBuffer(s,&b);if(b){hr=IMFMediaBuffer_Lock(b,&data,&max,&cur);if(SUCCEEDED(hr)){if(cur>=(DWORD)(vstride*vh)){int y;for(y=0;y<vh;y++)memcpy(video_pixels+(size_t)y*vw*4,data+(size_t)y*vstride,vw*4);}IMFMediaBuffer_Unlock(b);IMFMediaBuffer_Release(b);}}IMFSample_Release(s);if(!video_have_clock){video_first_timestamp=timestamp;video_clock_start=GetTickCount64();video_have_clock=1;}video_due=video_clock_start+(ULONGLONG)((timestamp-video_first_timestamp)/10000);}
+#endif
+static void load_pictures(void){int i;for(i=0;i<pic_count;i++)image_free(&pics[i]);pic_count=0;if(!photo_count)return;while(pic_count<slots_for(layout_id)&&pic_count<4){int idx=find_nth(0,(photo_cursor+pic_count)%photo_count);if(idx<0)break;if(image_load(items[idx].path,&pics[pic_count]))pic_count++;photo_cursor=(photo_cursor+1)%photo_count;}}
+static void advance_slide(void){layout_id=(layout_id+1)%5;video_phase=video_count&&(layout_id==0||((layout_id+photo_cursor)%2==0));load_pictures();if(video_phase){if(!MYSEE_READER_OPEN&&!open_video())video_phase=0;}else release_video();next_slide=GetTickCount64()+8000;InvalidateRect(hwnd,NULL,FALSE);}
+static void draw_bitmap(HDC dc,RECT d,int sw,int sh,const unsigned char*px,RECT crop){BITMAPINFO bi;int dw=d.right-d.left,dh=d.bottom-d.top,cw=crop.right-crop.left,ch=crop.bottom-crop.top;float ar=(float)dw/dh,sar=(float)cw/ch;if(sar>ar){int nw=(int)(ch*ar);crop.left+=(cw-nw)/2;crop.right=crop.left+nw;}else{int nh=(int)(cw/ar);crop.top+=(ch-nh)/2;crop.bottom=crop.top+nh;}ZeroMemory(&bi,sizeof(bi));bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);bi.bmiHeader.biWidth=sw;bi.bmiHeader.biHeight=-sh;bi.bmiHeader.biPlanes=1;bi.bmiHeader.biBitCount=32;bi.bmiHeader.biCompression=BI_RGB;StretchDIBits(dc,d.left,d.top,dw,dh,crop.left,crop.top,crop.right-crop.left,crop.bottom-crop.top,px,&bi,DIB_RGB_COLORS,SRCCOPY);}
+static void paint(HWND w){PAINTSTRUCT ps;HDC dc=BeginPaint(w,&ps);RECT r;int n=slots_for(layout_id),i,video_slot=video_phase?0:-1;GetClientRect(w,&r);FillRect(dc,&r,(HBRUSH)GetStockObject(BLACK_BRUSH));for(i=0;i<n;i++){RECT d;const unsigned char*px=NULL;int sw=0,sh=0;RECT crop={0,0,0,0};if(video_slot==0&&i==0&&video_pixels){px=video_pixels;sw=vw;sh=vh;crop.right=sw;crop.bottom=sh;}else{int pi=i-(video_slot==0?1:0);if(pi>=0&&pi<pic_count){Picture*p=&pics[pi];px=p->bgra;sw=p->w;sh=p->h;if(p->has_face)crop=p->face;else{crop.right=sw;crop.bottom=sh;}}}if(!px)continue;d.left=r.left+(r.right-r.left)*layouts[layout_id][i][0]/1000;d.top=r.top+(r.bottom-r.top)*layouts[layout_id][i][1]/1000;d.right=d.left+(r.right-r.left)*layouts[layout_id][i][2]/1000;d.bottom=d.top+(r.bottom-r.top)*layouts[layout_id][i][3]/1000;draw_bitmap(dc,d,sw,sh,px,crop);}EndPaint(w,&ps);}
+static void set_fullscreen(int yes){fullscreen=yes;if(yes){SetWindowLongPtrW(hwnd,GWL_STYLE,WS_POPUP|WS_VISIBLE);SetWindowPos(hwnd,HWND_TOP,0,0,GetSystemMetrics(SM_CXSCREEN),GetSystemMetrics(SM_CYSCREEN),SWP_FRAMECHANGED|SWP_SHOWWINDOW);}else{SetWindowLongPtrW(hwnd,GWL_STYLE,WS_OVERLAPPEDWINDOW|WS_VISIBLE);SetWindowPos(hwnd,NULL,80,80,1024,720,SWP_FRAMECHANGED|SWP_SHOWWINDOW);}}
+static LRESULT CALLBACK wndproc(HWND w,UINT m,WPARAM a,LPARAM b){switch(m){case WM_PAINT:paint(w);return 0;case WM_TIMER:if(GetTickCount64()>=next_slide)advance_slide();if(video_phase&&GetTickCount64()>=video_due){read_video();InvalidateRect(w,NULL,FALSE);}return 0;case WM_KEYDOWN:if(a==VK_ESCAPE){DestroyWindow(w);return 0;}if(a==VK_SPACE){if(video_phase){release_video();video_phase=0;}else{video_phase=1;if(!open_video())video_phase=0;}}if(a==VK_RIGHT)advance_slide();if(a=='F')set_fullscreen(!fullscreen);InvalidateRect(w,NULL,FALSE);return 0;case WM_DESTROY:KillTimer(w,TIMER_ID);release_video();for(int i=0;i<pic_count;i++)image_free(&pics[i]);PostQuitMessage(0);return 0;}return DefWindowProcW(w,m,a,b);}
+int WINAPI wWinMain(HINSTANCE inst,HINSTANCE prev,PWSTR cmd,int show){wchar_t dir[MAX_PATH];WNDCLASSW wc;MSG msg;HRESULT hr;int com_started=0;(void)prev;(void)show;items=(Item*)calloc(MAX_ITEMS,sizeof(Item));if(!items)return 1;parse_folder_arg(dir,cmd);if(!dir[0])GetCurrentDirectoryW(MAX_PATH,dir);scan_dir(dir);if(!item_count){free(items);return 0;}ZeroMemory(&wc,sizeof(wc));wc.lpfnWndProc=wndproc;wc.hInstance=inst;wc.lpszClassName=L"MySeeFrame";wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.hbrBackground=(HBRUSH)GetStockObject(BLACK_BRUSH);RegisterClassW(&wc);hwnd=CreateWindowExW(WS_EX_TOPMOST,wc.lpszClassName,L"MySee",WS_POPUP|WS_VISIBLE,0,0,GetSystemMetrics(SM_CXSCREEN),GetSystemMetrics(SM_CYSCREEN),NULL,NULL,inst,NULL);if(!hwnd){free(items);return 1;}
+#ifndef MYSEE_NO_MF
+hr=CoInitializeEx(NULL,COINIT_MULTITHREADED);com_started=SUCCEEDED(hr);if(com_started){hr=MFStartup(MF_VERSION,MFSTARTUP_LITE);mf_started=SUCCEEDED(hr);}
+#endif
+load_pictures();next_slide=GetTickCount64()+8000;SetTimer(hwnd,TIMER_ID,33,NULL);ShowWindow(hwnd,SW_SHOW);while(GetMessageW(&msg,NULL,0,0)>0){if(msg.message==WM_KEYDOWN&&msg.wParam==VK_NEXT){advance_slide();continue;}TranslateMessage(&msg);DispatchMessageW(&msg);}
+#ifndef MYSEE_NO_MF
+if(mf_started)MFShutdown();if(com_started)CoUninitialize();
+#else
+(void)hr;
+#endif
+free(items);return 0;}
