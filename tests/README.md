@@ -3,6 +3,7 @@
 - `sample-set/sample1.jpg` 至 `sample4.jpg`：本地生成的彩色 640×480 JPEG，用于解码与轮播启动检查。
 - `sample-set/flower.mp4`：MDN CC0 H.264 MP4 样例副本，用于混排轮播启动；原件也保留为 `flower.mp4`，供 Source Reader 探针直接使用。
 - `image_probe.c`：解码 JPEG 并运行人脸裁剪检测的探针。
-- `mf_probe.c`：读取 MP4 的 RGB32 首帧并打印尺寸、stride、数据长度和时间戳。
+- `mf_probe.c`：完整读取 MP4 的 RGB32 视频流直到 EOF，报告首帧尺寸/stride/数据长度及帧数，并检查时间戳单调性。
+- `image_stub.c`：用于模块尺寸归因的空图片实现，不进入正式程序。
 
 真人脸检测样例取自 `ageitgey/face_recognition` 仓库的 `examples/obama.jpg`，仅临时放在忽略目录 `work/`，未随项目分发。该单张样例检出一张人脸；测试不能代表不同姿态、光线和肤色下的检出率。

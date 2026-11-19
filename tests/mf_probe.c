@@ -20,6 +20,8 @@ int wmain(int argc, wchar_t **argv) {
     BYTE *data = NULL;
     DWORD max_len = 0, current_len = 0;
     LONG stride = 0;
+    UINT64 frame_count = 0;
+    LONGLONG first_timestamp = 0, last_timestamp = 0;
     int result = 1;
     int mf_started = 0;
 
@@ -63,9 +65,26 @@ int wmain(int argc, wchar_t **argv) {
     if (FAILED(hr)) goto mf_done;
     hr = IMFMediaBuffer_Lock(buffer, &data, &max_len, &current_len);
     if (FAILED(hr)) goto mf_done;
-    wprintf(L"frame=%ux%u stride=%ld sample_bytes=%lu timestamp_100ns=%lld flags=0x%08lx\n",
+    first_timestamp = last_timestamp = timestamp;
+    frame_count = 1;
+    wprintf(L"first_frame=%ux%u stride=%ld sample_bytes=%lu timestamp_100ns=%lld flags=0x%08lx\n",
             width, height, stride, (unsigned long)current_len, timestamp, (unsigned long)flags);
     IMFMediaBuffer_Unlock(buffer);
+    IMFMediaBuffer_Release(buffer); buffer = NULL;
+    IMFSample_Release(sample); sample = NULL;
+    for (;;) {
+        hr = IMFSourceReader_ReadSample(reader, MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0,
+                                        &stream, &flags, &timestamp, &sample);
+        if (FAILED(hr)) goto mf_done;
+        if (flags & MF_SOURCE_READERF_ENDOFSTREAM) break;
+        if (!sample) continue;
+        if (timestamp < last_timestamp) { hr = E_UNEXPECTED; goto mf_done; }
+        last_timestamp = timestamp;
+        frame_count++;
+        IMFSample_Release(sample); sample = NULL;
+    }
+    wprintf(L"decoded_frames=%llu duration_100ns=%lld eof=yes timestamps=monotonic\n",
+            (unsigned long long)frame_count, last_timestamp - first_timestamp);
     result = 0;
 mf_done:
     if (attrs) IMFAttributes_Release(attrs);
