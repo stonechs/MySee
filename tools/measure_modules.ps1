@@ -20,9 +20,11 @@ foreach($arch in $arches){
     $out="$outdir\$($v.Name).exe"
     $args=@('-std=c11','-Os','-flto','-municode','-mwindows','-ffunction-sections','-fdata-sections','-fno-unwind-tables','-fno-asynchronous-unwind-tables')
     $args+=@('-Iinclude','-Ithird_party','-Isrc');$args+=$v.Defs
-    $args+=@('src\main.c',$v.Image,'src\face.c','-o',$out,'-Wl,--gc-sections','-Wl,--strip-all','-Wl,--no-insert-timestamp',$runtimeFlag)
+    $args+=@('src\main.c',$v.Image,'src\face.c')
+    if($v.Mf){$args+='src\gpu_video.c'}
+    $args+=@('-o',$out,'-Wl,--gc-sections','-Wl,--strip-all','-Wl,--no-insert-timestamp',$runtimeFlag)
     $args+=$threadFlags;$args+=@('-luser32','-lgdi32','-lole32')
-    if($v.Mf){$args+=@('-lmfreadwrite','-lmfplat','-lmfuuid')}
+    if($v.Mf){$args+=@('-lmfreadwrite','-lmfplat','-lmfuuid','-ld3d11','-ldxgi','-ldxguid')}
     & $gcc @args
     if($LASTEXITCODE -ne 0){throw "$arch/$($v.Name) variant failed"}
     $results[$v.Name]=(Get-Item $out).Length

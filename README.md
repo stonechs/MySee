@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-当前版本为 V0.4.0。x86/x64 主程序均已构建并通过无界面图片与 Media Foundation 解码验证；完整验收记录见 [阶段5报告](reports/阶段5-验收与收敛.md)。
+当前开发版本为 V0.5.0，基于 V0.4.0 增加 Media Foundation + D3D11 GPU 视频解码与呈现；无界面 GPU 解码/缩放验证已通过，完整记录见 [阶段7报告](reports/阶段7-GPU硬解与呈现.md)。
 
 ## 构建
 
@@ -18,7 +18,9 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all
 
 - 启动参数可指定要浏览的文件夹；未指定时使用当前目录。若扫描目录没有媒体文件，当前版本会直接退出且不弹提示。双击启动的详细方法见 [使用说明](使用说明.md)。
 - 按文件名顺序自动轮播 JPEG 图片与布局；坏图会跳过，每种图片布局停留 8 秒。视频播放到文件结尾后继续轮播；只有视频的文件夹会立即开始播放。
-- `→`：切换到下一布局；`Space`：切换视频展示；`F`：窗口/全屏；`D`：显示/隐藏人脸检测与裁剪诊断；`Esc`：退出。
+- `→`：切换到下一布局；`Space`：切换视频展示；`F`：窗口/全屏；`D`：显示/隐藏调试叠层（人脸框、裁剪框、FPS、进程 CPU、视频路径）；`Esc`：退出。
+
+GPU 解码探针可通过 `powershell -ExecutionPolicy Bypass -File tools\build_gpu_probe.ps1 -Arch all` 构建；运行 `build\x64\gpu_mf_probe.exe <视频路径>` 可无界面验证 NV12/DXGI 帧、D3D11 缩放呈现和完整解码。
 
 ## 许可和来源
 

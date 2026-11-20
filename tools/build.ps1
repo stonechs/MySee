@@ -12,9 +12,9 @@ foreach($a in $arches){
   $threadFlags=@();if($a -eq 'x86'){$threadFlags=@('-no-pthread','-Wl,--start-group,-Bstatic','-lgcc_eh','-lwinpthread','-Wl,-Bdynamic,--end-group')}
   $runtimeFlag='-static-libgcc';if($a -eq 'x64'){$runtimeFlag='-static'}
   & $gcc -std=c11 -Os -flto -municode -mwindows -ffunction-sections -fdata-sections -fno-unwind-tables -fno-asynchronous-unwind-tables `
-    -Iinclude -Ithird_party -Isrc src\main.c src\image.c src\face.c `
+    -Iinclude -Ithird_party -Isrc src\main.c src\image.c src\face.c src\gpu_video.c `
     -o $out '-Wl,--gc-sections' '-Wl,--strip-all' '-Wl,--no-insert-timestamp' `
-    "-Wl,-Map,$map" $runtimeFlag @threadFlags -luser32 -lgdi32 -lole32 -lmfreadwrite -lmfplat -lmfuuid
+    "-Wl,-Map,$map" $runtimeFlag @threadFlags -luser32 -lgdi32 -lole32 -lmfreadwrite -lmfplat -lmfuuid -ld3d11 -ldxgi -ldxguid
   if($LASTEXITCODE -ne 0){throw "$a build failed"}
   $file=Get-Item $out
   "${a}: $($file.Length) bytes ($([math]::Round($file.Length/1024,2)) KiB)"
