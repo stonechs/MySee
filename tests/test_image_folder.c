@@ -4,22 +4,32 @@
 
 #define CACHE_CAPACITY 5
 
-static int crop_keeps_margin(const Picture *p){
-    RECT crop,face;int cw,ch,maxx,maxy,left,top,right,bottom,can_x,can_y;
+static int crop_keeps_margin_for(const Picture *p,int tw,int th){
+    RECT crop,face;int cw,ch,maxx,maxy,left,top,right,bottom,can_x,can_y,can_face_x,can_face_y,mx,my;
     if(!p->face_count)return 1;
-    face=p->faces[0];face_layout_crop(p->w,p->h,p->faces,p->face_count,16,9,&crop);
+    face=p->faces[0];face_layout_crop(p->w,p->h,p->faces,p->face_count,tw,th,&crop);
     cw=crop.right-crop.left;ch=crop.bottom-crop.top;
-    if((int64_t)cw*1080>(int64_t)ch*1920){int nw=(int)((int64_t)ch*1920/1080);crop.left+=(cw-nw)/2;crop.right=crop.left+nw;}
-    else{int nh=(int)((int64_t)cw*1080/1920);crop.top+=(ch-nh)/2;crop.bottom=crop.top+nh;}
+    if((int64_t)cw*th>(int64_t)ch*tw){int nw=(int)((int64_t)ch*tw/th);crop.left+=(cw-nw)/2;crop.right=crop.left+nw;}
+    else{int nh=(int)((int64_t)cw*th/tw);crop.top+=(ch-nh)/2;crop.bottom=crop.top+nh;}
     cw=crop.right-crop.left;ch=crop.bottom-crop.top;maxx=p->w-cw;maxy=p->h-ch;
-    left=face.left-MYSEE_FACE_CROP_MARGIN;top=face.top-MYSEE_FACE_CROP_MARGIN;
-    right=face.right+MYSEE_FACE_CROP_MARGIN;bottom=face.bottom+MYSEE_FACE_CROP_MARGIN;
+    mx=(MYSEE_FACE_CROP_MARGIN*cw+tw-1)/tw;my=(MYSEE_FACE_CROP_MARGIN*ch+th-1)/th;
+    left=face.left-mx;top=face.top-my;right=face.right+mx;bottom=face.bottom+my;
     can_x=left>=0&&right<=p->w&&right-cw<=left;
     can_y=top>=0&&bottom<=p->h&&bottom-ch<=top;
-    if(crop.left>face.left||crop.top>face.top||crop.right<face.right||crop.bottom<face.bottom)return 0;
-    if(can_x&&(crop.left>left||crop.right<right))return 0;
-    if(can_y&&(crop.top>top||crop.bottom<bottom))return 0;
+    can_face_x=face.left>=0&&face.right<=p->w&&face.right-cw<=face.left;
+    can_face_y=face.top>=0&&face.bottom<=p->h&&face.bottom-ch<=face.top;
+    if((can_face_x&&(crop.left>face.left||crop.right<face.right))||
+       (can_face_y&&(crop.top>face.top||crop.bottom<face.bottom))||
+       (can_x&&(crop.left>left||crop.right<right))||(can_y&&(crop.top>top||crop.bottom<bottom))){
+        wprintf(L"  crop-check %dx%d crop=(%d,%d)-(%d,%d) face=(%d,%d)-(%d,%d) margin=(%d,%d) feasible=(%d,%d)\n",tw,th,crop.left,crop.top,crop.right,crop.bottom,face.left,face.top,face.right,face.bottom,mx,my,can_x,can_y);return 0;
+    }
     return 1;
+}
+
+static int crop_keeps_margin(const Picture *p){
+    return crop_keeps_margin_for(p,1920,1080)&&
+        crop_keeps_margin_for(p,384,1080)&&
+        crop_keeps_margin_for(p,1080,1080);
 }
 
 int wmain(int argc,wchar_t **argv){

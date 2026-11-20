@@ -6,7 +6,7 @@ $gccs=@{
 }
 $arches=if($Arch -eq 'all'){@('x86','x64')}else{@($Arch)}
 foreach($a in $arches){
-  $out="build\V1.1.2\$a\image_folder_test.exe"
+  $out="build\V1.1.3\$a\image_folder_test.exe"
   New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
   $runtime=if($a -eq 'x64'){'-static'}else{'-static-libgcc'}
   $threadFlags=@();if($a -eq 'x86'){$threadFlags=@('-no-pthread','-Wl,--start-group,-Bstatic','-lgcc_eh','-lwinpthread','-Wl,-Bdynamic,--end-group')}
