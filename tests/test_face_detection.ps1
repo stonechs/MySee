@@ -15,7 +15,7 @@ foreach($arch in @('x86','x64')){
     if($text -notmatch 'face_count=(\d+)'){throw "$arch $($case.Label): missing face count: $text"}
     $count=[int]$Matches[1]
     if(($case.Expected -eq 1 -and $count -lt 1) -or ($case.Expected -eq 0 -and $count -ne 0)){throw "$arch $($case.Label): unexpected result: $text"}
-    # The probe exits with code 3 if any detected box falls outside its chosen crop.
-    Write-Output "PASS $arch $($case.Label) faces=$count; detected boxes retained by crop"
+    # The probe verifies there is at most one merged protection box and it fits the chosen crop.
+    Write-Output "PASS $arch $($case.Label) protection_boxes=$count; protection box retained by crop"
   }
 }

@@ -4,12 +4,12 @@
 
 ## 当前状态
 
-当前正式版为 V1.0，包含三块循环音频缓冲、默认静音和音量控制；发布说明见 [V1.0 发布记录](reports/V1.0-正式发布.md)，音频缓冲实现与回归测试见 [阶段12报告](reports/阶段12-音频缓冲平滑.md)。
+当前版本为 V1.0.1，在 V1.0 基础上改为合并最大三个人脸的单一保护框，并让 D 键叠层与实际绘制使用同一裁剪范围；详见 [阶段13报告](reports/阶段13-单一人脸保护框.md)。V1.0 正式发布说明见 [V1.0 发布记录](reports/V1.0-正式发布.md)。
 
 ## 构建
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V1.0
+powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V1.0.1
 ```
 
 需要 WinLibs i686 GCC（当前脚本默认 `D:\tools\winlibs-i686\toolchain\mingw32\bin\gcc.exe`）和 x64 WinLibs GCC 可在 PATH 中找到。Media Foundation 由 Windows 提供；本程序不内置视频解码器。

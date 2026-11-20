@@ -53,10 +53,39 @@ int face_detect(const Picture *p,RECT *crop,RECT *faces,int max_faces){
             }
         }
     }}
-    /* Return stable individual boxes so the cropper and overlay use the same detections. */
-    for(x=0;x<hit_count;x++)if(hits[x].votes>=2&&found<max_faces){RECT r;r.left=(int)(hits[x].cx-hits[x].w*0.5f);r.right=(int)(hits[x].cx+hits[x].w*0.5f);r.top=(int)(hits[x].cy-hits[x].h*0.5f);r.bottom=(int)(hits[x].cy+hits[x].h*0.5f);faces[found++]=r;if(found==1)face=r;else{if(r.left<face.left)face.left=r.left;if(r.right>face.right)face.right=r.right;if(r.top<face.top)face.top=r.top;if(r.bottom>face.bottom)face.bottom=r.bottom;}}
-    if(!found){for(x=0;x<hit_count;x++)if(best_hit<0||hits[x].votes>hits[best_hit].votes||(hits[x].votes==hits[best_hit].votes&&hits[x].score>hits[best_hit].score))best_hit=x;if(best_hit>=0&&hits[best_hit].votes>=1){FaceHit*h=&hits[best_hit];face.left=(int)(h->cx-h->w*0.5f);face.right=(int)(h->cx+h->w*0.5f);face.top=(int)(h->cy-h->h*0.5f);face.bottom=(int)(h->cy+h->h*0.5f);faces[found++]=face;}}
-    if(found)*crop=face;
+    /* Merge the three largest stable detections into the single protection box. */
+    if(max_faces>0&&faces){
+        int top[3]={-1,-1,-1},i,k;int64_t area[3]={0,0,0};
+        for(x=0;x<hit_count;x++)if(hits[x].votes>=2){
+            RECT r;int64_t a;int pos;
+            r.left=(int)(hits[x].cx-hits[x].w*0.5f);r.right=(int)(hits[x].cx+hits[x].w*0.5f);
+            r.top=(int)(hits[x].cy-hits[x].h*0.5f);r.bottom=(int)(hits[x].cy+hits[x].h*0.5f);
+            a=(int64_t)(r.right-r.left)*(r.bottom-r.top);
+            for(pos=0;pos<3;pos++)if(a>area[pos]){
+                for(k=2;k>pos;k--){area[k]=area[k-1];top[k]=top[k-1];}
+                area[pos]=a;top[pos]=x;break;
+            }
+        }
+        for(i=0;i<3&&top[i]>=0;i++){
+            FaceHit*h=&hits[top[i]];RECT r;
+            r.left=(int)(h->cx-h->w*0.5f);r.right=(int)(h->cx+h->w*0.5f);
+            r.top=(int)(h->cy-h->h*0.5f);r.bottom=(int)(h->cy+h->h*0.5f);
+            if(!found)face=r;else{
+                if(r.left<face.left)face.left=r.left;if(r.right>face.right)face.right=r.right;
+                if(r.top<face.top)face.top=r.top;if(r.bottom>face.bottom)face.bottom=r.bottom;
+            }
+            found++;
+        }
+        if(!found){
+            for(x=0;x<hit_count;x++)if(best_hit<0||hits[x].votes>hits[best_hit].votes||
+                (hits[x].votes==hits[best_hit].votes&&hits[x].score>hits[best_hit].score))best_hit=x;
+            if(best_hit>=0&&hits[best_hit].votes>=1){
+                FaceHit*h=&hits[best_hit];face.left=(int)(h->cx-h->w*0.5f);face.right=(int)(h->cx+h->w*0.5f);
+                face.top=(int)(h->cy-h->h*0.5f);face.bottom=(int)(h->cy+h->h*0.5f);found=1;
+            }
+        }
+        if(found){faces[0]=face;*crop=face;found=1;}
+    }
 done: if(gray)free(gray);if(ii)free(ii);if(sqii)free(sqii);return found;
 }
 #endif
