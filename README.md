@@ -4,12 +4,12 @@
 
 ## 当前状态
 
-当前开发版本为 V0.5.4，视频调试文字随帧叠加；数字键设置轮播时间，加入视频音量控制；详见 [阶段10报告](reports/阶段10-调试叠层与幻灯片时长.md) 和 [阶段11报告](reports/阶段11-静音音频与播放时长.md)。V0.5.2 混排静态照片缓存详见 [阶段9报告](reports/阶段9-混排静态照片层缓存.md)。GPU 解码阶段记录见 [阶段7报告](reports/阶段7-GPU硬解与呈现.md)，窗口调整见 [阶段8报告](reports/阶段8-取消窗口置顶.md)。
+当前开发版本为 V0.5.5，视频音频改为三块循环缓冲，减少解码与设备提交之间的空档；详见 [阶段12报告](reports/阶段12-音频缓冲平滑.md)。之前的音量控制与轮播时长见 [阶段11报告](reports/阶段11-静音音频与播放时长.md)。
 
 ## 构建
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V0.5.4
+powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V0.5.5
 ```
 
 需要 WinLibs i686 GCC（当前脚本默认 `D:\tools\winlibs-i686\toolchain\mingw32\bin\gcc.exe`）和 x64 WinLibs GCC 可在 PATH 中找到。Media Foundation 由 Windows 提供；本程序不内置视频解码器。

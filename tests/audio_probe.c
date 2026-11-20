@@ -32,14 +32,15 @@ int main(int argc, char **argv) {
     audio_start(path);
     for (i = 0; i < 500; ++i) {
         LONG state = InterlockedCompareExchange(&audio_worker_state, 0, 0);
-        if (state == 4) break;
+        if (InterlockedCompareExchange(&audio_submit_count, 0, 0) >= 4) break;
         if (state < 0) break;
         Sleep(10);
     }
-    printf("muted_default=yes audio_worker_state=%ld submitted_pcm=%s\n",
+    printf("muted_default=yes audio_worker_state=%ld queued_blocks=%ld refill_verified=%s\n",
            InterlockedCompareExchange(&audio_worker_state, 0, 0),
-           InterlockedCompareExchange(&audio_worker_state, 0, 0) == 4 ? "yes" : "no");
+           InterlockedCompareExchange(&audio_submit_count, 0, 0),
+           InterlockedCompareExchange(&audio_submit_count, 0, 0) >= 4 ? "yes" : "no");
     audio_stop();
     MFShutdown();
-    return InterlockedCompareExchange(&audio_worker_state, 0, 0) == 4 ? 0 : 1;
+    return InterlockedCompareExchange(&audio_submit_count, 0, 0) >= 4 ? 0 : 1;
 }

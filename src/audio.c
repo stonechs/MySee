@@ -15,6 +15,7 @@ static HANDLE audio_thread_handle, stop_event;
 static volatile LONG volume_percent;
 #ifdef MYSEE_AUDIO_TEST
 static volatile LONG audio_worker_state;
+static volatile LONG audio_submit_count;
 #define AUDIO_STATE(v) InterlockedExchange(&audio_worker_state,(v))
 #else
 #define AUDIO_STATE(v) ((void)0)
@@ -42,24 +43,72 @@ static void scale_pcm(BYTE *data, DWORD bytes, LONG percent)
         pcm[i] = (int16_t)(((LONG)pcm[i] * percent) / 100);
 }
 
+typedef struct {
+    IMFSample *sample;
+    IMFMediaBuffer *buffer;
+    BYTE *pending;
+    DWORD maximum, current;
+    size_t size, position;
+    int eof;
+} AudioInput;
+
+static DWORD fill_pcm(IMFSourceReader *reader, AudioInput *input, BYTE *out, DWORD capacity)
+{
+    size_t written = 0;
+    DWORD flags = 0;
+    while (written < capacity && !input->eof) {
+        size_t available, count;
+        if (input->position >= input->size) {
+            free(input->pending); input->pending = NULL;
+            input->size = input->position = 0;
+            if (input->buffer) { IMFMediaBuffer_Release(input->buffer); input->buffer = NULL; }
+            if (input->sample) { IMFSample_Release(input->sample); input->sample = NULL; }
+            if (FAILED(IMFSourceReader_ReadSample(reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM,
+                    0, NULL, &flags, NULL, &input->sample)) ||
+                (flags & MF_SOURCE_READERF_ENDOFSTREAM)) { input->eof = 1; break; }
+            if (!input->sample || FAILED(IMFSample_ConvertToContiguousBuffer(input->sample, &input->buffer)) ||
+                !input->buffer) { input->eof = 1; break; }
+            {
+                BYTE *data = NULL;
+                if (FAILED(IMFMediaBuffer_Lock(input->buffer, &data, &input->maximum, &input->current))) {
+                    input->eof = 1; break;
+                }
+                input->pending = (BYTE *)malloc(input->current ? input->current : 1);
+                if (input->pending && input->current) memcpy(input->pending, data, input->current);
+                IMFMediaBuffer_Unlock(input->buffer);
+                if (!input->pending || !input->current) { input->eof = 1; break; }
+                input->size = input->current;
+            }
+        }
+        available = input->size - input->position;
+        count = capacity - written;
+        if (count > available) count = available;
+        memcpy(out + written, input->pending + input->position, count);
+        written += count;
+        input->position += count;
+    }
+    return (DWORD)written;
+}
+
 static DWORD WINAPI audio_worker(void *parameter)
 {
     wchar_t *path = (wchar_t *)parameter;
     IMFSourceReader *reader = NULL;
     IMFMediaType *native_type = NULL, *output_type = NULL;
-    IMFSample *sample = NULL;
-    IMFMediaBuffer *media_buffer = NULL;
-    BYTE *locked_data = NULL, *pending_data = NULL, *audio_data = NULL;
-    DWORD max_length = 0, current_length = 0, flags = 0;
-    UINT32 channels = 2, sample_rate = 48000, block_align, buffer_bytes;
-    size_t pending_size = 0, pending_position = 0;
+    AudioInput input;
+    BYTE *audio_data[3] = { NULL, NULL, NULL };
+    DWORD buffer_bytes;
     HRESULT hr;
-    int com_initialized = 0, eof = 0, wave_open = 0, header_prepared = 0;
+    int com_initialized = 0, wave_open = 0;
+    int prepared[3] = { 0, 0, 0 }, active[3] = { 0, 0, 0 }, i;
+    UINT32 channels = 2, sample_rate = 48000, block_align;
     WAVEFORMATEX format;
     HWAVEOUT wave = NULL;
-    WAVEHDR header;
+    WAVEHDR headers[3];
     HANDLE audio_event = NULL, waits[2];
 
+    ZeroMemory(&input, sizeof(input));
+    ZeroMemory(headers, sizeof(headers));
     hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     if (FAILED(hr)) goto done;
     com_initialized = 1;
@@ -97,8 +146,10 @@ static DWORD WINAPI audio_worker(void *parameter)
     format.nAvgBytesPerSec = sample_rate * block_align;
     buffer_bytes = format.nAvgBytesPerSec / 10;
     buffer_bytes -= buffer_bytes % block_align;
-    audio_data = (BYTE *)malloc(buffer_bytes);
-    if (!audio_data) goto done;
+    for (i = 0; i < 3; ++i) {
+        audio_data[i] = (BYTE *)malloc(buffer_bytes);
+        if (!audio_data[i]) goto done;
+    }
     audio_event = CreateEventW(NULL, FALSE, FALSE, NULL);
     if (!audio_event) goto done;
     if (waveOutOpen(&wave, WAVE_MAPPER, &format, (DWORD_PTR)audio_event, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) goto done;
@@ -107,49 +158,50 @@ static DWORD WINAPI audio_worker(void *parameter)
     waits[0] = stop_event;
     waits[1] = audio_event;
 
+    for (i = 0; i < 3; ++i) {
+        DWORD bytes_written;
+        headers[i].lpData = (LPSTR)audio_data[i];
+        if (waveOutPrepareHeader(wave, &headers[i], sizeof(headers[i])) != MMSYSERR_NOERROR) goto done;
+        prepared[i] = 1;
+        bytes_written = fill_pcm(reader, &input, audio_data[i], buffer_bytes);
+        if (!bytes_written) break;
+        scale_pcm(audio_data[i], bytes_written,
+            InterlockedCompareExchange(&volume_percent, 0, 0));
+        headers[i].dwBufferLength = bytes_written;
+        if (waveOutWrite(wave, &headers[i], sizeof(headers[i])) != MMSYSERR_NOERROR) goto done;
+#ifdef MYSEE_AUDIO_TEST
+        InterlockedIncrement(&audio_submit_count);
+#endif
+        active[i] = 1;
+        AUDIO_STATE(4);
+    }
+
     while (WaitForSingleObject(stop_event, 0) != WAIT_OBJECT_0) {
-        size_t bytes_written = 0;
-        ZeroMemory(&header, sizeof(header));
-        while (bytes_written < buffer_bytes && !eof) {
-            size_t available, to_copy;
-            if (pending_position >= pending_size) {
-                free(pending_data); pending_data = NULL;
-                pending_size = pending_position = 0;
-                if (media_buffer) { IMFMediaBuffer_Release(media_buffer); media_buffer = NULL; }
-                if (sample) { IMFSample_Release(sample); sample = NULL; }
-                hr = IMFSourceReader_ReadSample(reader, MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, NULL, &flags, NULL, &sample);
-                if (FAILED(hr) || (flags & MF_SOURCE_READERF_ENDOFSTREAM)) { eof = 1; break; }
-                if (!sample) break;
-                if (FAILED(IMFSample_ConvertToContiguousBuffer(sample, &media_buffer)) || !media_buffer) break;
-                if (FAILED(IMFMediaBuffer_Lock(media_buffer, &locked_data, &max_length, &current_length))) break;
-                pending_data = (BYTE *)malloc(current_length ? current_length : 1);
-                if (pending_data && current_length) memcpy(pending_data, locked_data, current_length);
-                IMFMediaBuffer_Unlock(media_buffer);
-                if (!pending_data || !current_length) break;
-                pending_size = current_length;
-            }
-            available = pending_size - pending_position;
-            to_copy = buffer_bytes - bytes_written;
-            if (to_copy > available) to_copy = available;
-            memcpy(audio_data + bytes_written, pending_data + pending_position, to_copy);
-            bytes_written += to_copy;
-            pending_position += to_copy;
+        int queued = 0, submitted = 0;
+        for (i = 0; i < 3; ++i) {
+            DWORD bytes_written;
+            if (!active[i]) continue;
+            queued = 1;
+            if (!(headers[i].dwFlags & WHDR_DONE)) continue;
+            active[i] = 0;
+            if (input.eof) continue;
+            bytes_written = fill_pcm(reader, &input, audio_data[i], buffer_bytes);
+            if (!bytes_written) continue;
+            scale_pcm(audio_data[i], bytes_written,
+                InterlockedCompareExchange(&volume_percent, 0, 0));
+            headers[i].dwBufferLength = bytes_written;
+            headers[i].dwFlags &= ~WHDR_DONE;
+            if (waveOutWrite(wave, &headers[i], sizeof(headers[i])) != MMSYSERR_NOERROR)
+                goto done;
+#ifdef MYSEE_AUDIO_TEST
+            InterlockedIncrement(&audio_submit_count);
+#endif
+            active[i] = 1;
+            submitted = 1;
         }
-        if (bytes_written) {
-            LONG current_volume = InterlockedCompareExchange(&volume_percent, 0, 0);
-            scale_pcm(audio_data, (DWORD)bytes_written, current_volume);
-            header.lpData = (LPSTR)audio_data;
-            header.dwBufferLength = (DWORD)bytes_written;
-            if (waveOutPrepareHeader(wave, &header, sizeof(header)) != MMSYSERR_NOERROR) break;
-            header_prepared = 1;
-            if (waveOutWrite(wave, &header, sizeof(header)) != MMSYSERR_NOERROR) break;
-            AUDIO_STATE(4);
-            if (WaitForMultipleObjects(2, waits, FALSE, INFINITE) == WAIT_OBJECT_0) break;
-            waveOutUnprepareHeader(wave, &header, sizeof(header));
-            header_prepared = 0;
-        }
-        if (eof) break;
-        if (!bytes_written) Sleep(10);
+        if (!queued) break;
+        if (!submitted && WaitForMultipleObjects(2, waits, FALSE, INFINITE) == WAIT_OBJECT_0)
+            break;
     }
 
 done:
@@ -157,13 +209,14 @@ done:
     if (InterlockedCompareExchange(&audio_worker_state, 0, 0) < 4) AUDIO_STATE(-1);
 #endif
     if (wave_open) waveOutReset(wave);
-    if (header_prepared) waveOutUnprepareHeader(wave, &header, sizeof(header));
+    if (wave_open) for (i = 0; i < 3; ++i)
+        if (prepared[i]) waveOutUnprepareHeader(wave, &headers[i], sizeof(headers[i]));
     if (wave) waveOutClose(wave);
     if (audio_event) CloseHandle(audio_event);
-    free(audio_data);
-    free(pending_data);
-    if (media_buffer) IMFMediaBuffer_Release(media_buffer);
-    if (sample) IMFSample_Release(sample);
+    for (i = 0; i < 3; ++i) free(audio_data[i]);
+    free(input.pending);
+    if (input.buffer) IMFMediaBuffer_Release(input.buffer);
+    if (input.sample) IMFSample_Release(input.sample);
     if (output_type) IMFMediaType_Release(output_type);
     if (native_type) IMFMediaType_Release(native_type);
     if (reader) IMFSourceReader_Release(reader);
@@ -186,6 +239,9 @@ void audio_start(const wchar_t *path)
 {
     audio_stop();
     AUDIO_STATE(0);
+#ifdef MYSEE_AUDIO_TEST
+    InterlockedExchange(&audio_submit_count, 0);
+#endif
     if (!path || !*path) return;
     stop_event = CreateEventW(NULL, TRUE, FALSE, NULL);
     if (!stop_event) return;
