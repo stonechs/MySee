@@ -3,13 +3,18 @@
 int main(void) {
     unsigned int key;
     for (key = '1'; key <= '9'; ++key) {
-        unsigned int result = slide_seconds_from_key(key, 8);
-        if (result != key - '0') { printf("FAIL key=%u got=%u\n", key, result); return 1; }
-        if (slide_seconds_from_key(0x60 + key - '0', 8) != key - '0') { printf("FAIL numpad key=%u\n", key); return 1; }
+        unsigned int result = slide_seconds_from_key(key, 5);
+        unsigned int pad = 0x60 + key - '0';
+        if (result != key - '0' || slide_seconds_from_key(pad, 5) != key - '0') {
+            printf("FAIL digit mapping key=%u\n", key); return 1;
+        }
     }
-    if (slide_seconds_from_key('0', 8) != 10 || slide_seconds_from_key(0x60, 8) != 10 || slide_seconds_from_key('x', 7) != 7) {
-        puts("FAIL zero or non-digit handling"); return 1;
-    }
-    puts("PASS main and numpad digits 1-9 map to seconds; 0 maps to 10; other keys preserve interval");
+    if (slide_seconds_from_key('0', 5) != 0 || slide_seconds_from_key(0x60, 5) != 0 ||
+        slide_seconds_from_key('x', 7) != 7) { puts("FAIL stop or invalid key"); return 1; }
+    if (slide_timer_due(0, 10000, 1) || !slide_timer_due(5, 5000, 5000) ||
+        slide_timer_due(5, 4999, 5000)) { puts("FAIL slideshow timer"); return 1; }
+    if (video_time_limit_reached(1000, 30999) || !video_time_limit_reached(1000, 31000) ||
+        video_time_limit_reached(0, 999999)) { puts("FAIL video 30 second limit"); return 1; }
+    puts("PASS number keys, stop mode, 5-second timer and 30-second video limit");
     return 0;
 }
