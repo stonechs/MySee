@@ -4,12 +4,12 @@
 
 ## 当前状态
 
-当前版本为 V1.1.1，修复高像素相机照片被拒绝、换布局时界面阻塞的问题；照片最长边缩放到 2560 像素，并在后台加载。详情见 [阶段15报告](reports/阶段15-高像素照片与后台加载.md)。
+当前版本为 V1.1.2，修复高像素照片支持并改善人脸保护框周边留白；裁剪时尽量在保护框边缘外保留 16 个源图像素。详情见 [阶段15报告](reports/阶段15-高像素照片与后台加载.md) 和 [阶段16报告](reports/阶段16-人脸保护框留边.md)。
 
 ## 构建
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V1.1
+powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V1.1.2
 ```
 
 需要 WinLibs i686 GCC（当前脚本默认 `D:\tools\winlibs-i686\toolchain\mingw32\bin\gcc.exe`）和 x64 WinLibs GCC 可在 PATH 中找到。Media Foundation 由 Windows 提供；本程序不内置视频解码器。
@@ -18,6 +18,7 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot b
 
 - 启动参数可指定要浏览的文件夹；未指定时使用当前目录。若扫描目录没有媒体文件，当前版本会直接退出且不弹提示。双击启动的详细方法见 [使用说明](使用说明.md)。
 - 按文件名顺序自动轮播 JPEG 图片与七种布局：单图、双图、四宫格、一大两小、不对称四图、三竖条和五竖条；照片解码和人脸检测在后台进行，界面仍可响应按键。支持最多 64MP 的 JPEG 输入，显示缓存会把最长边缩到 2560 像素以控制内存；坏图会跳过。每种图片布局默认停留 5 秒，可用 `1`–`9` 设置，`0` 停止定时轮播。视频单次最长 30 秒，结束后切换下一项；视频声音默认静音。
+- 人脸保护裁剪会尽量在合并保护框四周留下至少 16 个源图像素的边界；空间不足时优先完整保留保护框。
 - `→`：切换到下一布局；`Space`：切换视频展示；`F`：窗口/全屏（非置顶，可被任务管理器覆盖）；`D`：显示/隐藏调试叠层（人脸框、裁剪框、FPS、进程 CPU、视频路径）；主键盘或数字键盘的 `1`–`9` 设置幻灯片停留秒数，`0` 停止自动轮播；`↑` / `↓` 调节视频音量（默认静音）；`Esc`：退出。
 
 GPU 解码探针可通过 `powershell -ExecutionPolicy Bypass -File tools\build_gpu_probe.ps1 -Arch all` 构建；运行 `build\x64\gpu_mf_probe.exe <视频路径>` 可无界面验证 NV12/DXGI 帧、D3D11 缩放呈现和完整解码。

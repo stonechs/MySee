@@ -90,7 +90,8 @@ done: if(gray)free(gray);if(ii)free(ii);if(sqii)free(sqii);return found;
 }
 #endif
 void face_layout_crop(int iw,int ih,const RECT *faces,int face_count,int tw,int th,RECT *crop){
-    int cw,ch,maxx,maxy,nx=0,ny=0,i,xi,yi,bestx=0,besty=0;int xs[3+MYSEE_MAX_FACES*3],ys[3+MYSEE_MAX_FACES*3];double best=-1.0;
+    int cw,ch,maxx,maxy,nx=0,ny=0,i,xi,yi,bestx=0,besty=0,best_full=-1,best_margin_full=-1;
+    int xs[3+MYSEE_MAX_FACES*5],ys[3+MYSEE_MAX_FACES*5];double best_coverage=-1.0,best_margin_coverage=-1.0,best_center_shift=0.0;
     if(tw<=0||th<=0||iw<=0||ih<=0){crop->left=0;crop->top=0;crop->right=iw;crop->bottom=ih;return;}
     /* Use the largest target-aspect crop, so the photo fills the cell without face-driven zoom. */
     if((int64_t)iw*th>(int64_t)ih*tw){ch=ih;cw=(int)((int64_t)ih*tw/th);}else{cw=iw;ch=(int)((int64_t)iw*th/tw);}
@@ -98,20 +99,34 @@ void face_layout_crop(int iw,int ih,const RECT *faces,int face_count,int tw,int 
     xs[nx++]=0;xs[nx++]=maxx;ys[ny++]=0;ys[ny++]=maxy;xs[nx++]=maxx/2;ys[ny++]=maxy/2;
     if(face_count>MYSEE_MAX_FACES)face_count=MYSEE_MAX_FACES;
     for(i=0;i<face_count;i++){
-        int candx[3]={(faces[i].left+faces[i].right)/2-cw/2,faces[i].left,faces[i].right-cw};
-        int candy[3]={(faces[i].top+faces[i].bottom)/2-ch/2,faces[i].top,faces[i].bottom-ch},k;
-        for(k=0;k<3;k++){if(candx[k]<0)candx[k]=0;if(candx[k]>maxx)candx[k]=maxx;if(candy[k]<0)candy[k]=0;if(candy[k]>maxy)candy[k]=maxy;xs[nx++]=candx[k];ys[ny++]=candy[k];}
+        int candx[5]={(faces[i].left+faces[i].right)/2-cw/2,faces[i].left-MYSEE_FACE_CROP_MARGIN,
+            faces[i].right+MYSEE_FACE_CROP_MARGIN-cw,faces[i].left,faces[i].right-cw};
+        int candy[5]={(faces[i].top+faces[i].bottom)/2-ch/2,faces[i].top-MYSEE_FACE_CROP_MARGIN,
+            faces[i].bottom+MYSEE_FACE_CROP_MARGIN-ch,faces[i].top,faces[i].bottom-ch},k;
+        for(k=0;k<5;k++){if(candx[k]<0)candx[k]=0;if(candx[k]>maxx)candx[k]=maxx;if(candy[k]<0)candy[k]=0;if(candy[k]>maxy)candy[k]=maxy;xs[nx++]=candx[k];ys[ny++]=candy[k];}
     }
     for(yi=0;yi<ny;yi++)for(xi=0;xi<nx;xi++){
-        int full=0,x=xs[xi],y=ys[yi];double coverage=0.0,center_shift;
+        int full=0,margin_full=0,x=xs[xi],y=ys[yi];double coverage=0.0,margin_coverage=0.0,center_shift;int better;
         for(i=0;i<face_count;i++){
-            int l=faces[i].left>x?faces[i].left:x,t=faces[i].top>y?faces[i].top:y;
-            int r=faces[i].right<x+cw?faces[i].right:x+cw,b=faces[i].bottom<y+ch?faces[i].bottom:y+ch;
-            int area=(faces[i].right-faces[i].left)*(faces[i].bottom-faces[i].top),inside=(r>l&&b>t)?(r-l)*(b-t):0;
+            int fl=faces[i].left,ft=faces[i].top,fr=faces[i].right,fb=faces[i].bottom;
+            int l=fl>x?fl:x,t=ft>y?ft:y,r=fr<x+cw?fr:x+cw,b=fb<y+ch?fb:y+ch;
+            int64_t area=(int64_t)(fr-fl)*(fb-ft),inside=(r>l&&b>t)?(int64_t)(r-l)*(b-t):0;
+            int gl=fl-MYSEE_FACE_CROP_MARGIN,gt=ft-MYSEE_FACE_CROP_MARGIN;
+            int gr=fr+MYSEE_FACE_CROP_MARGIN,gb=fb+MYSEE_FACE_CROP_MARGIN;
+            int il,it,ir,ib;int64_t guard_area,guard_inside;
+            if(gl<0)gl=0;if(gt<0)gt=0;if(gr>iw)gr=iw;if(gb>ih)gb=ih;
+            il=gl>x?gl:x;it=gt>y?gt:y;ir=gr<x+cw?gr:x+cw;ib=gb<y+ch?gb:y+ch;
+            guard_area=(int64_t)(gr-gl)*(gb-gt);guard_inside=(ir>il&&ib>it)?(int64_t)(ir-il)*(ib-it):0;
             if(area>0){double ratio=(double)inside/area;coverage+=ratio;if(ratio>0.999)full++;}
+            if(guard_area>0){double ratio=(double)guard_inside/guard_area;margin_coverage+=ratio;if(ratio>0.999)margin_full++;}
         }
         center_shift=(double)abs(x-maxx/2)+abs(y-maxy/2);
-        {double score=full*1000000.0+coverage*1000.0-center_shift;if(score>best){best=score;bestx=x;besty=y;}}
+        better=full>best_full||
+            (full==best_full&&(coverage>best_coverage+1e-9||
+            (coverage>=best_coverage-1e-9&&(margin_full>best_margin_full||
+            (margin_full==best_margin_full&&(margin_coverage>best_margin_coverage+1e-9||
+            (margin_coverage>=best_margin_coverage-1e-9&&center_shift<best_center_shift)))))));
+        if(better){best_full=full;best_coverage=coverage;best_margin_full=margin_full;best_margin_coverage=margin_coverage;best_center_shift=center_shift;bestx=x;besty=y;}
     }
     crop->left=bestx;crop->top=besty;crop->right=bestx+cw;crop->bottom=besty+ch;
 }
