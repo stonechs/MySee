@@ -6,5 +6,6 @@
 - `mf_probe.c`：完整读取 MP4 的 RGB32 视频流直到 EOF，报告首帧尺寸/stride/数据长度及帧数，并检查时间戳单调性。
 - `gpu_mf_probe.c`：配置 D3D11 Device Manager 和 DXVA，验证 Source Reader 输出 DXGI NV12 表面，并调用 D3D11 Video Processor 完成 GPU 缩放与呈现后读到 EOF。
 - `image_stub.c`：用于模块尺寸归因的空图片实现，不进入正式程序。
+- `test_layouts.c` / `tools/test_layouts.ps1`：无界面验证七种布局的单元格边界，并检查三竖条和五竖条在多种窗口宽度下连续无缝。
 
 真人脸检测样例取自 `ageitgey/face_recognition` 仓库的 `examples/obama.jpg`，仅临时放在忽略目录 `work/`，未随项目分发。该单张样例检出一张人脸；测试不能代表不同姿态、光线和肤色下的检出率。
