@@ -3,6 +3,9 @@
 /archive/
 /ref/
 
+# Local media copied into build output trees
+/build/**/*.mp4
+
 # Python caches
 __pycache__/
 *.py[cod]
