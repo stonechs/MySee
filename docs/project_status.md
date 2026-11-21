@@ -1,29 +1,32 @@
 # MySee 项目状态
 
 更新日期：2026-11-20
-当前版本：V1.1.3
-最新阶段：17，显示像素留边校准
+当前版本：V1.1.4
+最新阶段：18，照片切换保留画面与视频等待
 阶段15实现提交：`131f165`
 阶段16实现提交：`12380de`
 阶段17实现提交：`bce85ba`
+阶段18实现提交：待提交
 
 ## 当前状态
 
 - 支持 Windows x86/x64、七种图片布局、JPEG 人脸保护裁剪、Media Foundation H.264 MP4 全屏及图片混排播放。
 - JPEG 输入上限为 64MP；解码后按比例缩到最长边 2560 像素，降低五图缓存占用。
-- 图片解码与人脸检测由单个后台工作线程完成，结果通过窗口消息在 UI 线程安全替换；加载期间键盘消息不被同步解码阻塞，快速切换会合并到最新布局。
+- 图片解码与人脸检测由单个后台工作线程完成，结果通过窗口消息在 UI 线程安全替换；切换布局时维持当前布局，直到新照片准备好再提交切换，快速按下一页会合并到最新目标。
+- 视频混排时旧照片保留且当前视频继续播放；若视频在照片就绪前结束或到达 30 秒上限，会停止音频并保留最后一帧，待照片加载后切页。
+- 切换加载期间新旧照片缓存会短暂共存；两个五图缓存组在全部为 2560×2560 图时估算最多约 250 MiB 像素缓冲，尚未实测峰值。
 - `test/` 中 12 张相机照片此前只有 1 张小于 16MP 上限；本阶段调整后 x86/x64 均成功解码 12/12，12/12 检出人脸保护框。
 - 照片裁剪会尽量在合并保护框四周保留至少 16 个显示像素，并按图像缩放比例换算；无法满足留边时优先保证保护框完整显示。
 
 ## 构建与验证
 
-- 构建：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V1.1.3`
+- 构建：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V1.1.4`
 - 图片批量无界面测试：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\test_image_folder.ps1 -Arch all -Folder test`
 - 人脸留边测试：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\test_face_crop_margin.ps1 -Arch all`
 - 布局回归：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\test_layouts.ps1 -Arch all`
-- 本阶段 EXE 字节数及测试结果见 [阶段17报告](../reports/阶段17-显示像素留边校准.md)；高像素照片支持见 [阶段15报告](../reports/阶段15-高像素照片与后台加载.md)。
+- 本阶段 EXE 字节数及测试结果见 [阶段18报告](../reports/阶段18-无黑屏切换与视频保持.md)；前阶段人脸留边与高像素照片支持见 [阶段17报告](../reports/阶段17-显示像素留边校准.md) 和 [阶段15报告](../reports/阶段15-高像素照片与后台加载.md)。
 
 ## 遗留事项
 
-- 尚未在桌面前台逐项手动验证本阶段按键响应；本阶段使用后台无界面照片/缓存/布局测试，并通过 x86/x64 实际构建检查异步加载代码。
+- 按既定方式仅做后台无界面验证；本阶段尚未观察窗口中的视觉切换，也未运行带视频的端到端播放场景。
 - 2560 像素的缓存缩图足以覆盖常见显示器，但高分辨率屏幕上的原图细节显示效果仍待用户检查。
