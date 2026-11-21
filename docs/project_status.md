@@ -1,8 +1,8 @@
 # MySee 项目状态
 
 更新日期：2026-11-21
-当前版本：V1.1.9
-最新阶段：23，视频过度裁剪时跳过
+当前版本：V1.2.0
+最新阶段：24，Q键随机选图
 阶段15实现提交：`131f165`
 阶段16实现提交：`12380de`
 阶段17实现提交：`bce85ba`
@@ -14,6 +14,8 @@
 阶段23实现提交：`9b8300e`
 
 ## 当前状态
+
+- 2026-11-21 V1.2.0：按 Q 在顺序和随机选图间切换。随机模式采用整轮洗牌，遍历完当前轮次后再重新洗牌；切换时若照片正在后台加载，会使旧请求失效并按新模式重新请求。x86/x64 无界面回归和构建通过，窗口按键实测未做。详见[阶段24报告](../reports/阶段24-Q键随机选图.md)。
 
 - 2026-11-20 V1.1.6：在 `draw_bitmap` 旁记录 top-down DIB 非零源 Y 的 Windows 兼容行为与 `sh - crop.bottom` 换算原因；新增独立 GDI 彩色行序探针。程序绘制代码无行为变化；x86/x64 重编译结果分别与 V1.1.5 二进制哈希一致。布局、人脸留边、12 张 JPEG 解码/人脸保护、GDI 源矩形行序探针均通过，详见 [阶段20报告](../reports/阶段20-GDI坐标兼容说明与回归.md)。
 - 2026-11-21 V1.1.9：视频在目标格铺满后若保留不足 60% 的源画面就跳过，继续尝试其他视频；无适合视频时补齐照片。比例边界、布局与幻灯片控制回归、Media Foundation 读取视频尺寸和解码测试均通过；窗口混排场景未做视觉验收。详见[阶段23报告](../reports/阶段23-视频过度裁剪跳过.md)。
@@ -31,8 +33,9 @@
 
 ## 构建与验证
 
-- 构建：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V1.1.9`
-- 视频裁剪阈值回归：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\test_video_crop.ps1 -Arch all -OutputRoot build\V1.1.9\tests\video_crop`
+- 构建：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V1.2.0`
+- 随机选图顺序回归：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\test_photo_order.ps1 -Arch all`
+- 视频裁剪阈值回归：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\test_video_crop.ps1 -Arch all -OutputRoot build\V1.2.0\tests\video_crop`
 - 图片批量无界面测试：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\test_image_folder.ps1 -Arch all -Folder test`
 - 人脸留边测试：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\test_face_crop_margin.ps1 -Arch all`
 - 布局回归：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\test_layouts.ps1 -Arch all`
