@@ -20,7 +20,7 @@ foreach($arch in $arches){
   foreach($v in $variants){
     $out="$outdir\$($v.Name).exe"
     $args=@('-std=c11','-Os','-flto','-municode','-mwindows','-ffunction-sections','-fdata-sections','-fno-unwind-tables','-fno-asynchronous-unwind-tables')
-    $args+=@('-Iinclude','-Ithird_party','-Isrc');$args+=$v.Defs
+    $args+=@('-Iinclude','-Isrc');$args+=$v.Defs
     $args+=@('src\main.c',$v.Image,'src\face.c',$v.Audio)
     if($v.Mf){$args+='src\gpu_video.c'}
     $args+=@('-o',$out,'-Wl,--gc-sections','-Wl,--strip-all','-Wl,--no-insert-timestamp',$runtimeFlag)

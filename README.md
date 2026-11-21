@@ -25,6 +25,6 @@ GPU 解码探针可通过 `powershell -ExecutionPolicy Bypass -File tools\build_
 
 ## 许可和来源
 
-- `third_party/stb_image.h`：Sean Barrett 的 stb 单头文件库，许可文本见 `third_party/STB_LICENSE.txt`。
-- `third_party/opencv-lbp/lbpcascade_frontalface.xml`：OpenCV LBP frontal-face cascade，转换工具见 `tools/convert_lbp.py`；模型只作为训练数据参数使用，OpenCV 运行库没有链接进程序。
+- `src/stb_image.h`：Sean Barrett 的 stb 单头文件库，许可证文本见 `src/STB_LICENSE.txt`。
+- OpenCV LBP 原始模型和转换后的二进制保存在本地忽略目录 `ref/third_party/`、`ref/model/`；运行时使用已嵌入 `include/lbp_model.h` 的紧凑模型，不链接 OpenCV 运行库。
 - `tests/flower.mp4`：Mozilla MDN CC0 视频样例，仅用于本地 Media Foundation 验证，不属于发布资源。

@@ -10,7 +10,7 @@ foreach($a in $arches){
   $out="build\$a\image_probe.exe"
   New-Item -ItemType Directory -Force "build\$a" | Out-Null
   & $gccs[$a] -std=c11 -Os -flto -municode -fno-unwind-tables -fno-asynchronous-unwind-tables `
-    -Iinclude -Ithird_party src\image.c src\face.c tests\image_probe.c `
+    -Iinclude src\image.c src\face.c tests\image_probe.c `
     -o $out -static-libgcc @threadFlags '-Wl,--strip-all'
   if($LASTEXITCODE -ne 0){throw "$a image probe build failed"}
   "${a}: $((Get-Item $out).Length) bytes"

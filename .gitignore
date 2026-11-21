@@ -1,6 +1,7 @@
 # Local scratch files and downloaded compiler/source inspection artifacts
 /work/
 /archive/
+/ref/
 
 # Python caches
 __pycache__/
