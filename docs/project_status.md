@@ -1,16 +1,18 @@
 # MySee 项目状态
 
 更新日期：2026-11-20
-当前版本：V1.1.5
-最新阶段：19，GDI 人脸裁剪坐标修正
+当前版本：V1.1.6
+最新阶段：20，GDI 坐标兼容说明与回归探针
 阶段15实现提交：`131f165`
 阶段16实现提交：`12380de`
 阶段17实现提交：`bce85ba`
 阶段18实现提交：`0c6cfca`
 阶段19实现提交：`fd9c772`
+阶段20实现提交：`cf050a0`
 
 ## 当前状态
 
+- 2026-11-20 V1.1.6：在 `draw_bitmap` 旁记录 top-down DIB 非零源 Y 的 Windows 兼容行为与 `sh - crop.bottom` 换算原因；新增独立 GDI 彩色行序探针。程序绘制代码无行为变化；x86/x64 重编译结果分别与 V1.1.5 二进制哈希一致。布局、人脸留边、12 张 JPEG 解码/人脸保护、GDI 源矩形行序探针均通过，详见 [阶段20报告](../reports/阶段20-GDI坐标兼容说明与回归.md)。
 - 2026-11-20 GDI 裁剪坐标复核：检测框和人脸裁剪算法给出的矩形正确；问题在将裁剪矩形传给 `StretchDIBits` 时的纵向源坐标。现以 `source_y = image_height - crop.bottom` 转换，用户确认新构建在目标图上显示正常。x86/x64 构建及布局、人脸裁剪回归通过；日志和验证细节见 [阶段19报告](../reports/阶段19-GDI裁剪坐标修正.md)。
 - 支持 Windows x86/x64、七种图片布局、JPEG 人脸保护裁剪、Media Foundation H.264 MP4 全屏及图片混排播放。
 - JPEG 输入上限为 64MP；解码后按比例缩到最长边 2560 像素，降低五图缓存占用。
@@ -22,11 +24,11 @@
 
 ## 构建与验证
 
-- 构建：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V1.1.4`
+- 构建：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V1.1.6`
 - 图片批量无界面测试：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\test_image_folder.ps1 -Arch all -Folder test`
 - 人脸留边测试：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\test_face_crop_margin.ps1 -Arch all`
 - 布局回归：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\test_layouts.ps1 -Arch all`
-- 本阶段 EXE 字节数及测试结果见 [阶段18报告](../reports/阶段18-无黑屏切换与视频保持.md)；前阶段人脸留边与高像素照片支持见 [阶段17报告](../reports/阶段17-显示像素留边校准.md) 和 [阶段15报告](../reports/阶段15-高像素照片与后台加载.md)。
+- 本阶段 EXE 字节数及测试结果见 [阶段20报告](../reports/阶段20-GDI坐标兼容说明与回归.md)；照片切换保留画面见 [阶段18报告](../reports/阶段18-无黑屏切换与视频保持.md)，前阶段人脸留边与高像素照片支持见 [阶段17报告](../reports/阶段17-显示像素留边校准.md) 和 [阶段15报告](../reports/阶段15-高像素照片与后台加载.md)。
 
 ## 遗留事项
 
