@@ -4,12 +4,12 @@
 
 ## 当前状态
 
-当前版本为 V1.1.5，修正人脸保护裁剪区域传给 GDI 后的纵向源坐标；裁剪与缩放在一次 `StretchDIBits` 调用中完成。详情见 [阶段19报告](reports/阶段19-GDI裁剪坐标修正.md)。V1.1.4 的切换期间保留画面功能见 [阶段18报告](reports/阶段18-无黑屏切换与视频保持.md)。此前的人脸保护框调整见 [阶段15报告](reports/阶段15-高像素照片与后台加载.md)、[阶段16报告](reports/阶段16-人脸保护框留边.md) 和 [阶段17报告](reports/阶段17-显示像素留边校准.md)。
+当前版本为 V1.1.6，补充 `StretchDIBits` top-down DIB 非零源坐标的兼容说明，并加入无窗口 GDI 行序回归探针；程序绘制逻辑不变。详见 [阶段20报告](reports/阶段20-GDI坐标兼容说明与回归.md) 和 [阶段19报告](reports/阶段19-GDI裁剪坐标修正.md)。V1.1.4 的切换期间保留画面功能见 [阶段18报告](reports/阶段18-无黑屏切换与视频保持.md)。此前的人脸保护框调整见 [阶段15报告](reports/阶段15-高像素照片与后台加载.md)、[阶段16报告](reports/阶段16-人脸保护框留边.md) 和 [阶段17报告](reports/阶段17-显示像素留边校准.md)。
 
 ## 构建
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V1.1.5
+powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V1.1.6
 ```
 
 需要 WinLibs i686 GCC（当前脚本默认 `D:\tools\winlibs-i686\toolchain\mingw32\bin\gcc.exe`）和 x64 WinLibs GCC 可在 PATH 中找到。Media Foundation 由 Windows 提供；本程序不内置视频解码器。
