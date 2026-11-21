@@ -44,10 +44,7 @@ int face_detect(const Picture *p,RECT *crop,RECT *faces,int max_faces){
                     cat=(v[0]>=v[4]?128:0)|(v[1]>=v[4]?64:0)|(v[2]>=v[4]?32:0)|(v[5]>=v[4]?16:0)|(v[8]>=v[4]?8:0)|(v[7]>=v[4]?4:0)|(v[6]>=v[4]?2:0)|(v[3]>=v[4]?1:0);
                     bits=(int)u32(node+12+(size_t)(cat>>5)*4);sum+=((bits>>(cat&31))&1)?*(const float*)(node+44):*(const float*)(node+48);
                 }
-                /* Bias each cascade stage toward recall: the LBP sweep showed
-                   -0.05 plus one vote protects more real faces; preserve the
-                   original threshold for candidate ranking. */
-                quality+=sum-threshold;if(sum<threshold-0.05f-0.0001f)pass=0;
+                quality+=sum-threshold;if(sum<threshold-0.0001f)pass=0;
             }
             if(pass){float fx=x*factor*p->w/sw,fy=y*factor*p->h/sh,fw=24*factor*p->w/sw,fh=24*factor*p->h/sh;int hi;
                 for(hi=0;hi<hit_count;hi++){float lim=(fw>hits[hi].w?fw:hits[hi].w)*0.32f,ratio=fw/hits[hi].w;if(ratio>0.72f&&ratio<1.4f&&fabsf(fx+fw*0.5f-hits[hi].cx)<lim&&fabsf(fy+fh*0.5f-hits[hi].cy)<lim)break;}
@@ -56,10 +53,10 @@ int face_detect(const Picture *p,RECT *crop,RECT *faces,int max_faces){
             }
         }
     }}
-    /* Merge the three largest face-like candidates into the protection box. */
+    /* Merge the three largest stable detections into the single protection box. */
     if(max_faces>0&&faces){
         int top[3]={-1,-1,-1},i,k;int64_t area[3]={0,0,0};
-        for(x=0;x<hit_count;x++)if(hits[x].votes>=1){
+        for(x=0;x<hit_count;x++)if(hits[x].votes>=2){
             RECT r;int64_t a;int pos;
             r.left=(int)(hits[x].cx-hits[x].w*0.5f);r.right=(int)(hits[x].cx+hits[x].w*0.5f);
             r.top=(int)(hits[x].cy-hits[x].h*0.5f);r.bottom=(int)(hits[x].cy+hits[x].h*0.5f);
