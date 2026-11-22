@@ -4,12 +4,12 @@
 
 ## 当前状态
 
-当前正式发布版本为 V1.2.0，新增 Q 键切换随机/顺序选图。后续开发阶段已加入文件夹选择和右键菜单（V1.2.1），并将启动文件夹对话框改到 STA 线程且通过空目录冒烟测试（V1.2.2）；详见[阶段25报告](reports/阶段25-文件夹选择与右键菜单.md)和[阶段26报告](reports/阶段26-文件夹选择框冒烟修复.md)。此前的视频裁剪策略见[阶段23报告](reports/阶段23-视频过度裁剪跳过.md)，GDI 行序和坐标兼容说明见[阶段20报告](reports/阶段20-GDI坐标兼容说明与回归.md)及[阶段19报告](reports/阶段19-GDI裁剪坐标修正.md)。
+当前正式发布版本为 V1.2.0，新增 Q 键切换随机/顺序选图。后续开发阶段加入文件夹选择和右键菜单（V1.2.1），并将选择框简化为无额外对话框线程的旧式 Windows 原生文件夹树（V1.2.3）；空目录启动冒烟测试通过。详见[阶段25报告](reports/阶段25-文件夹选择与右键菜单.md)、[阶段26报告](reports/阶段26-文件夹选择框冒烟修复.md)和[阶段27报告](reports/阶段27-旧式原生文件夹选择框.md)。此前的视频裁剪策略见[阶段23报告](reports/阶段23-视频过度裁剪跳过.md)，GDI 行序和坐标兼容说明见[阶段20报告](reports/阶段20-GDI坐标兼容说明与回归.md)及[阶段19报告](reports/阶段19-GDI裁剪坐标修正.md)。
 
 ## 构建
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V1.2.2
+powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V1.2.3
 ```
 
 需要 WinLibs i686 GCC（当前脚本默认 `D:\tools\winlibs-i686\toolchain\mingw32\bin\gcc.exe`）和 x64 WinLibs GCC 可在 PATH 中找到。Media Foundation 由 Windows 提供；本程序不内置视频解码器。

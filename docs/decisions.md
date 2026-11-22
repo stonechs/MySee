@@ -1,5 +1,11 @@
 # 架构决策
 
+## 2026-11-22：使用旧式系统文件夹树，不另建对话框线程
+
+- 按用户要求使用 Windows 原生旧式 `SHBrowseForFolderW` 目录树，调用参数仅设 `BIF_RETURNONLYFSDIRS`；程序主线程已由 Media Foundation 初始化为 MTA，因此不能传入 `BIF_NEWDIALOGSTYLE` 或 `BIF_USENEWUI`。旧式样式是默认行为，且可在当前线程调用。
+- Windows 文档：[SHBrowseForFolderW](https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shbrowseforfolderw)。
+- 已移除上阶段新增的 folder-dialog STA helper thread；播放器原有照片后台加载线程保持不变。
+
 ## 2026-11-22：Shell 文件夹选择框运行于专用 STA 线程
 
 - 播放器主线程为 Media Foundation 初始化为 MTA；`SHBrowseForFolderW` 不直接在该线程调用。选择框在单独 STA 线程运行，UI 线程等待结果，保留 Shell 原生目录树和现有初始目录定位行为。
