@@ -1,5 +1,12 @@
 # 已知问题与缺陷记录
 
+## 2026-11-22：启动目录无图片时文件夹选择框未正常显示
+
+- 用户反馈：启动目录没有图片时，未看到文件夹选择框。
+- 检查：原实现从 Media Foundation 使用的 MTA 主线程直接调用 `SHBrowseForFolderW`。将调用移至专用 STA 线程后，新增冒烟脚本分别以 x86/x64 EXE 在空工作目录启动，均检测到系统对话框并在自动取消后正常退出。
+- 当前限制：后台窗口探针证明对话框窗口已创建并可关闭；用户实际桌面上的可见性和选择目录后的完整播放流程仍待交互验收。
+- 复测：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\test_folder_picker_smoke.ps1 -BuildRoot build\V1.2.2`。
+
 ## 2026-11-20：相机高分辨率 JPEG 不显示，布局切换时界面阻塞
 
 - 复现目录：`test/`，含 12 张 2015 年相机 JPEG，分辨率约 3427×5140 至 5616×3744（约 17.6–21.0MP）。

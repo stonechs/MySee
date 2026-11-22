@@ -1,5 +1,11 @@
 # 架构决策
 
+## 2026-11-22：Shell 文件夹选择框运行于专用 STA 线程
+
+- 播放器主线程为 Media Foundation 初始化为 MTA；`SHBrowseForFolderW` 不直接在该线程调用。选择框在单独 STA 线程运行，UI 线程等待结果，保留 Shell 原生目录树和现有初始目录定位行为。
+- 目录请求和结果使用调用线程栈上的结构体，在同步等待期间保持有效；Shell PIDL 由对话框线程用 `CoTaskMemFree` 释放。
+- `tools/test_folder_picker_smoke.ps1` 对 x86/x64 程序从空工作目录启动，确认进程创建文件夹对话框后发送关闭消息；取消后程序应正常退出。
+
 ## 2026-11-22：目录切换保持后台加载隔离，右键使用原生菜单
 
 - 文件夹选择使用 Windows `SHBrowseForFolderW`，避免引入自绘窗口；启动时只有当前扫描目录没有图片才询问，`L` 键始终可重新选择。
