@@ -10,6 +10,8 @@
 
 编译体积候选项的双架构实测、运行库依赖对比和后续优化方向见[体积优化复核](docs/size_optimization_audit.md)。
 
+WIC 与 stb_image 的 JPEG 解码速度实测见[解码基准报告](docs/wic_stb_decode_benchmark.md)，可用 `tools\benchmark_jpeg_decode.ps1` 复跑。
+
 ## 构建
 
 ```powershell

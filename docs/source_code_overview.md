@@ -26,7 +26,8 @@
 | `tests/test_slide_keys.c` | 校验数字键设置轮播间隔和停止行为。 |
 | `tests/test_stretchdibits_y.c` | 用彩色行探针复核 `StretchDIBits` 的非零纵向源坐标行为。 |
 | `tests/test_video_crop.c` | 验证视频过度裁剪跳过阈值的边界条件。 |
-| `tools/*.ps1` | 双架构构建、探针编译及上述无界面回归脚本。 |
+| `tests/benchmark_jpeg_decode.c` | 对 stb_image 与 WIC 做无界面 JPEG 解码速度对比。 |
+| `tools/*.ps1` | 双架构构建、探针编译、回归测试及解码速度基准运行脚本。 |
 | `build/V1.2.3/{x86,x64}/MySee.map` | 两架构正式构建的链接映射；`build/analysis/` 是本次生成的无 LTO 函数尺寸诊断构建。 |
 
 所有 `src/*.c` 与 `tests/*.c` 的文件头和函数定义前已增加中文用途注释。`src/main.c` 也按目录扫描、异步照片、视频、幻灯片/菜单、裁剪调试、绘制和窗口入口加了分区标题，便于定位；测试探针中的 stub 函数也有标注。第三方 `stb_image.h` 与版本归档中的历史源码保持原样。
