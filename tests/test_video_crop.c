@@ -1,6 +1,8 @@
+/* 文件说明：该测试或探针源文件的独立功能验证入口。 */
 #include <stdio.h>
 #include "video_crop.h"
 
+/* 中文说明：验证不同视频宽高比在布局中的裁剪跳过边界。 */
 int main(void)
 {
     if (video_crop_keep_permille(1920, 1080, 1920, 1080) != 1000 ||

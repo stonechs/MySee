@@ -1,5 +1,7 @@
+/* 文件说明：该测试或探针源文件的独立功能验证入口。 */
 #include <stdio.h>
 #include "slide_control.h"
+/* 中文说明：验证数字键轮播间隔和零值停止定时的规则。 */
 int main(void) {
     unsigned int key;
     for (key = '1'; key <= '9'; ++key) {

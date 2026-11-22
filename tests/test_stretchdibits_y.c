@@ -1,3 +1,4 @@
+/* 文件说明：该测试或探针源文件的独立功能验证入口。 */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
@@ -12,6 +13,7 @@ static const Pixel top_down_rows[4] = {
     {  0, 255, 255, 0}  /* bottom: yellow */
 };
 
+/* 中文说明：把探针采样颜色转换为可读名称。 */
 static const char *color_name(Pixel p) {
     if (p.r == 255 && p.g == 0   && p.b == 0)   return "RED";
     if (p.r == 0   && p.g == 255 && p.b == 0)   return "GREEN";
@@ -20,6 +22,7 @@ static const char *color_name(Pixel p) {
     return "UNKNOWN";
 }
 
+/* 中文说明：创建彩色行 DIB 并检查非零源 Y 坐标的实际绘制结果。 */
 int main(void) {
     Pixel top_down[16], bottom_up[16];
     BITMAPINFO dst_info;

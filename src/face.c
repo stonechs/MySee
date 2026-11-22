@@ -1,5 +1,7 @@
+/* 文件说明：紧凑 LBP 模型运行时、人脸候选筛选及显示格裁剪保护算法。 */
 #ifdef MYSEE_NO_FACE
 #include "viewer.h"
+/* 中文说明：正常构建扫描 LBP 模型并合并候选人脸；MYSEE_NO_FACE 构建则返回无检测。 */
 int face_detect(const Picture *p,RECT *box,RECT *faces,int max_faces){(void)p;(void)box;(void)faces;(void)max_faces;return 0;}
 #else
 #include "viewer.h"
@@ -10,12 +12,17 @@ int face_detect(const Picture *p,RECT *box,RECT *faces,int max_faces){(void)p;(v
 
 typedef struct { float threshold; unsigned short count; } Stage;
 typedef struct { float cx,cy,w,h,score; unsigned short votes; } FaceHit;
+/* 中文说明：从模型二进制按小端格式读取 16 位无符号数。 */
 static unsigned short u16(const unsigned char*p){return (unsigned short)(p[0]|p[1]<<8);}
+/* 中文说明：从模型二进制按小端格式读取 32 位无符号数。 */
 static unsigned int u32(const unsigned char*p){return (unsigned int)p[0]|(unsigned int)p[1]<<8|(unsigned int)p[2]<<16|(unsigned int)p[3]<<24;}
+/* 中文说明：用积分图计算矩形区域的像素和。 */
 static int rectsum(const int *ii,int stride,int x,int y,int w,int h){const int *a=ii+y*stride+x,*b=a+w,*c=a+h*stride,*d=c+w;return *a-*b-*c+*d;}
+/* 中文说明：用 64 位积分图计算矩形区域平方和。 */
 static uint64_t rectsum64(const uint64_t *ii,int stride,int x,int y,int w,int h){const uint64_t *a=ii+y*stride+x,*b=a+w,*c=a+h*stride,*d=c+w;return *a-*b-*c+*d;}
 
 /* Returns the largest face-like window; it is a lightweight frontal-face heuristic. */
+/* 中文说明：正常构建扫描 LBP 模型并合并候选人脸；MYSEE_NO_FACE 构建则返回无检测。 */
 int face_detect(const Picture *p,RECT *crop,RECT *faces,int max_faces){
     const unsigned char *m=mysee_lbp_model; int sw=p->w,sh=p->h,x,y,found=0,hit_count=0,best_hit=-1; FaceHit hits[64];RECT face={0,0,0,0};
     unsigned short ns,nf; size_t off; unsigned char *gray=NULL; int *ii=NULL;uint64_t *sqii=NULL;
@@ -89,6 +96,7 @@ int face_detect(const Picture *p,RECT *crop,RECT *faces,int max_faces){
 done: if(gray)free(gray);if(ii)free(ii);if(sqii)free(sqii);return found;
 }
 #endif
+/* 中文说明：选择填满显示格且尽量保留人脸和边距的裁剪位置。 */
 void face_layout_crop(int iw,int ih,const RECT *faces,int face_count,int tw,int th,RECT *crop){
     int cw,ch,maxx,maxy,margin_x,margin_y,nx=0,ny=0,i,xi,yi,bestx=0,besty=0,best_full=-1,best_margin_full=-1,best_face_center_shift=0;
     int xs[3+MYSEE_MAX_FACES*5],ys[3+MYSEE_MAX_FACES*5];double best_coverage=-1.0,best_margin_coverage=-1.0,best_center_shift=0.0;

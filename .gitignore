@@ -2,6 +2,7 @@
 /work/
 /archive/
 /ref/
+/build/analysis/
 
 # Local media copied into build output trees
 /build/**/*.mp4

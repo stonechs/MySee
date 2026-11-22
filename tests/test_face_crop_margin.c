@@ -1,6 +1,8 @@
+/* 文件说明：该测试或探针源文件的独立功能验证入口。 */
 #include <stdio.h>
 #include "viewer.h"
 
+/* 中文说明：检查裁剪框是否为保护区域留下足够显示像素边界。 */
 static int has_margin(RECT crop,RECT face,int tw,int th){
     int mx=(MYSEE_FACE_CROP_MARGIN*(crop.right-crop.left)+tw-1)/tw;
     int my=(MYSEE_FACE_CROP_MARGIN*(crop.bottom-crop.top)+th-1)/th;
@@ -8,12 +10,14 @@ static int has_margin(RECT crop,RECT face,int tw,int th){
         crop.right>=face.right+mx&&crop.bottom>=face.bottom+my;
 }
 
+/* 中文说明：运行裁剪算法并检查结果是否保留目标区域。 */
 static void fit_crop(RECT *crop,int tw,int th){
     int cw=crop->right-crop->left,ch=crop->bottom-crop->top;
     if((int64_t)cw*th>(int64_t)ch*tw){int nw=(int)((int64_t)ch*tw/th);crop->left+=(cw-nw)/2;crop->right=crop->left+nw;}
     else{int nh=(int)((int64_t)cw*th/tw);crop->top+=(ch-nh)/2;crop->bottom=crop->top+nh;}
 }
 
+/* 中文说明：校验多组裁剪几何案例都满足人脸保护边距。 */
 int main(void){
     RECT crop,face={300,380,500,480};
     face_layout_crop(800,1200,&face,1,1920,1080,&crop);fit_crop(&crop,1920,1080);

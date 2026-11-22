@@ -1,3 +1,4 @@
+/* 文件说明：该测试或探针源文件的独立功能验证入口。 */
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -7,6 +8,7 @@
 #include <stdio.h>
 #include <wchar.h>
 
+/* 中文说明：打开指定视频并打印 Media Foundation 流信息和解码样本。 */
 int wmain(int argc, wchar_t **argv) {
     IMFSourceReader *reader = NULL;
     IMFAttributes *attrs = NULL;

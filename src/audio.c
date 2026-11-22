@@ -1,3 +1,4 @@
+/* 文件说明：音频解码、音量控制与播放缓冲实现。 */
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -21,6 +22,7 @@ static volatile LONG audio_submit_count;
 #define AUDIO_STATE(v) ((void)0)
 #endif
 
+/* 中文说明：按指定步进调整音量并限制有效范围。 */
 void audio_adjust_volume(int delta)
 {
     LONG old_value, new_value;
@@ -32,6 +34,7 @@ void audio_adjust_volume(int delta)
     } while (InterlockedCompareExchange(&volume_percent, new_value, old_value) != old_value);
 }
 
+/* 中文说明：按当前音量缩放解码后的 PCM 采样。 */
 static void scale_pcm(BYTE *data, DWORD bytes, LONG percent)
 {
     size_t i;
@@ -52,6 +55,7 @@ typedef struct {
     int eof;
 } AudioInput;
 
+/* 中文说明：将解码音频补齐或截短到音频设备所需长度。 */
 static DWORD fill_pcm(IMFSourceReader *reader, AudioInput *input, BYTE *out, DWORD capacity)
 {
     size_t written = 0;
@@ -90,6 +94,7 @@ static DWORD fill_pcm(IMFSourceReader *reader, AudioInput *input, BYTE *out, DWO
     return (DWORD)written;
 }
 
+/* 中文说明：后台读取视频音频、解码并持续提交播放缓冲。 */
 static DWORD WINAPI audio_worker(void *parameter)
 {
     wchar_t *path = (wchar_t *)parameter;
@@ -224,6 +229,7 @@ done:
     return 0;
 }
 
+/* 中文说明：停止音频线程并释放同步对象和媒体资源。 */
 void audio_stop(void)
 {
     if (audio_thread_handle) {
@@ -235,6 +241,7 @@ void audio_stop(void)
     if (stop_event) { CloseHandle(stop_event); stop_event = NULL; }
 }
 
+/* 中文说明：启动视频音频解码播放，初始音量保持静音。 */
 void audio_start(const wchar_t *path)
 {
     audio_stop();

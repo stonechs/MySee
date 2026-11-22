@@ -1,3 +1,4 @@
+/* 文件说明：JPEG 读取、像素缩放、人脸分析调用及图像缓存释放。 */
 #define STBI_ONLY_JPEG
 #define STBI_NO_STDIO
 #define STBI_NO_FAILURE_STRINGS
@@ -10,6 +11,7 @@
 #define MYSEE_MAX_INPUT_PIXELS 64000000ULL
 #define MYSEE_MAX_OUTPUT_EDGE 2560
 
+/* 中文说明：将 RGB 图像缩放并转换为 BGRA 缓存格式。 */
 static void downsample_bgra(const unsigned char *rgb,int sw,int sh,unsigned char *bgra,int dw,int dh) {
     int x,y;
     for(y=0;y<dh;y++){
@@ -30,6 +32,7 @@ static void downsample_bgra(const unsigned char *rgb,int sw,int sh,unsigned char
     }
 }
 
+/* 中文说明：读取并解码 JPEG、缩放缓存图像并执行人脸检测。 */
 int image_load(const wchar_t *path, Picture *out) {
     HANDLE f; LARGE_INTEGER n; DWORD got; unsigned char *src,*rgb; int w,h,c,dw,dh; size_t pixels;
     out->bgra=NULL;out->w=out->h=out->face_count=out->has_face=0;
@@ -58,4 +61,5 @@ int image_load(const wchar_t *path, Picture *out) {
     if(!out->has_face){out->face.left=0;out->face.top=0;out->face.right=w;out->face.bottom=h;}
     return 1;
 }
+/* 中文说明：释放图像像素缓存并清空图片状态。 */
 void image_free(Picture *p){if(p->bgra)free(p->bgra);p->bgra=NULL;p->w=p->h=0;p->face_count=0;p->has_face=0;}

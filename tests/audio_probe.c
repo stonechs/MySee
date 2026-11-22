@@ -1,9 +1,11 @@
+/* 文件说明：该测试或探针源文件的独立功能验证入口。 */
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <mfapi.h>
 #include <stdio.h>
 #include "../src/audio.c"
+/* 中文说明：通过音频输入路径验证解码、缓冲和播放流程。 */
 int main(int argc, char **argv) {
     wchar_t path[MAX_PATH];
     int n, i;

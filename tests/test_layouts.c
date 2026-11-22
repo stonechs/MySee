@@ -1,6 +1,8 @@
+/* 文件说明：该测试或探针源文件的独立功能验证入口。 */
 #include <stdio.h>
 #include "layouts.h"
 
+/* 中文说明：验证竖条布局的格子数量和排列。 */
 static int check_vertical_layout(int layout, int expected_slots)
 {
     static const int widths[] = {799, 1023, 1365, 1920, 1921};
@@ -22,6 +24,7 @@ static int check_vertical_layout(int layout, int expected_slots)
     return 1;
 }
 
+/* 中文说明：逐一验证布局定义中的格子坐标和尺寸。 */
 int main(void)
 {
     int layout, i;

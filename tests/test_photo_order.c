@@ -1,7 +1,9 @@
+/* 文件说明：该测试或探针源文件的独立功能验证入口。 */
 #include <stdio.h>
 #include <stdint.h>
 #include "photo_order.h"
 
+/* 中文说明：验证随机序列包含全部唯一索引。 */
 static int is_permutation(const int *order, int count) {
     unsigned char seen[32] = {0};
     int i;
@@ -13,6 +15,7 @@ static int is_permutation(const int *order, int count) {
     return 1;
 }
 
+/* 中文说明：调用选图顺序逻辑并检查随机播放索引不重复且完整。 */
 int main(void) {
     int order[16], copy[16], i;
     uint32_t seed_a = 0x12345678u, seed_b = 0x12345678u;

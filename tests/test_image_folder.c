@@ -1,9 +1,11 @@
+/* 文件说明：该测试或探针源文件的独立功能验证入口。 */
 #include <stdio.h>
 #include <string.h>
 #include "viewer.h"
 
 #define CACHE_CAPACITY 5
 
+/* 中文说明：检查指定照片的裁剪结果是否满足人脸边距要求。 */
 static int crop_keeps_margin_for(const Picture *p,int tw,int th){
     RECT crop,face;int cw,ch,maxx,maxy,left,top,right,bottom,can_x,can_y,can_face_x,can_face_y,mx,my;
     if(!p->face_count)return 1;
@@ -26,12 +28,14 @@ static int crop_keeps_margin_for(const Picture *p,int tw,int th){
     return 1;
 }
 
+/* 中文说明：运行人脸裁剪边距回归用例。 */
 static int crop_keeps_margin(const Picture *p){
     return crop_keeps_margin_for(p,1920,1080)&&
         crop_keeps_margin_for(p,384,1080)&&
         crop_keeps_margin_for(p,1080,1080);
 }
 
+/* 中文说明：批量检测指定目录照片的人脸框及显示格裁剪结果。 */
 int wmain(int argc,wchar_t **argv){
     wchar_t pattern[MAX_PATH],path[MAX_PATH];
     WIN32_FIND_DATAW fd;HANDLE find;Picture cache[CACHE_CAPACITY]={{0}},picture={0};
