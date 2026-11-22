@@ -63,6 +63,7 @@ static LONGLONG video_first_timestamp;static int mf_started;
 #endif
 static void advance_slide(void);
 static void set_fullscreen(int yes);
+/* ===== 路径处理与媒体目录扫描 ===== */
 /* 中文说明：安全复制路径并保证目标缓冲区以零结尾。 */
 static void path_copy(wchar_t*d,const wchar_t*s){size_t i=0;if(!s){d[0]=0;return;}while(i<MAX_PATH-1&&s[i]){d[i]=s[i];i++;}d[i]=0;}
 /* 中文说明：拼接目录和文件名并检查路径容量。 */
@@ -83,6 +84,7 @@ static int CALLBACK folder_browse_callback(HWND dialog,UINT message,LPARAM lpara
 static int choose_folder(HWND owner,const wchar_t*initial,wchar_t*out){BROWSEINFOW bi;PIDLIST_ABSOLUTE id;wchar_t display[MAX_PATH];ZeroMemory(&bi,sizeof(bi));bi.hwndOwner=owner;bi.pszDisplayName=display;bi.lpszTitle=L"选择要播放图片的文件夹";bi.ulFlags=BIF_RETURNONLYFSDIRS;bi.lpfn=folder_browse_callback;bi.lParam=(LPARAM)(initial&&*initial?initial:NULL);id=SHBrowseForFolderW(&bi);if(!id)return 0;if(!SHGetPathFromIDListW(id,out)){CoTaskMemFree(id);return 0;}CoTaskMemFree(id);return out[0]!=0;}
 /* 中文说明：按播放顺序返回第 N 个符合类型的媒体项。 */
 static int find_nth(int video,int n){int i;for(i=0;i<item_count;i++)if(items[i].video==video){if(!n--)return i;}return -1;}
+/* ===== 照片请求、后台加载与结果提交 ===== */
 /* 中文说明：释放后台照片加载结果及图像数据。 */
 static void free_photo_result(PhotoResult*r){int i;if(!r)return;for(i=0;i<r->count;i++)image_free(&r->pics[i]);free(r);}
 /* 中文说明：异步解码幻灯片照片并发送完成消息。 */
@@ -104,6 +106,7 @@ static void commit_slide_transition(void);
 static void accept_photo_results(void){PhotoResult*list,*r;EnterCriticalSection(&photo_result_lock);list=photo_result_head;photo_result_head=photo_result_tail=NULL;LeaveCriticalSection(&photo_result_lock);while(list){r=list;list=r->next;r->next=NULL;if(!photo_shutting_down&&r->generation==photo_generation){int usable=r->count>0,target=slide_transition_pending?mysee_layout_slots(pending_layout_id):0;if(slide_transition_pending&&pending_video_phase&&target>0)target--;if(r->photo_total>0){int next=r->start_cursor+r->attempts;if(r->random_order&&next>=r->photo_total){photo_cursor=0;mysee_photo_order_shuffle(photo_order,photo_count,&photo_random_state);}else photo_cursor=next%r->photo_total;}if(usable){int i;if(slide_transition_pending&&r->count<target){for(i=0;i<pic_count&&r->count<target;i++){r->pics[r->count++]=pics[i];pics[i].bgra=NULL;}}free_pictures();pic_count=r->count;for(i=0;i<pic_count;i++){pics[i]=r->pics[i];r->pics[i].bgra=NULL;}if(slide_transition_pending)commit_slide_transition();}else if(slide_transition_pending&&target<=0)commit_slide_transition();else if(slide_transition_pending){slide_transition_pending=0;next_slide=video_phase?0:(slide_seconds?GetTickCount64()+(ULONGLONG)slide_seconds*1000:0);}gpu_scene_dirty=1;gpu_stats_pending=1;InvalidateRect(hwnd,NULL,FALSE);}free_photo_result(r);}}
 /* 中文说明：等待并回收照片加载线程。 */
 static void wait_photo_threads(void){int i;for(i=0;i<PHOTO_THREAD_SLOTS;i++)if(photo_threads[i]){WaitForSingleObject(photo_threads[i],INFINITE);CloseHandle(photo_threads[i]);photo_threads[i]=NULL;}accept_photo_results();}
+/* ===== 视频解码、帧读取与资源生命周期 ===== */
 #ifdef MYSEE_NO_MF
 /* 中文说明：释放当前视频读取器、样本和关联音频。 */
 static void release_video(void){free(video_pixels);video_pixels=NULL;vw=vh=vstride=0;video_frozen=0;}
@@ -123,6 +126,7 @@ static int open_video(void){IMFSourceReader*gr=NULL;int attempt,idx=-1;if(!video
 /* 中文说明：读取并显示下一帧视频样本。 */
 static int read_video(void){IMFSample*s=NULL;IMFMediaBuffer*b=NULL;BYTE*data=NULL;DWORD flags=0,max=0,cur=0;LONGLONG timestamp=0;HRESULT hr;int updated=0;if(video_frozen||!reader||(!video_gpu&&!video_pixels))return 0;hr=IMFSourceReader_ReadSample(reader,MF_SOURCE_READER_FIRST_VIDEO_STREAM,0,NULL,&flags,&timestamp,&s);if(FAILED(hr)){if(s)IMFSample_Release(s);if(video_gpu){release_video();if(open_software_video(current_video_path)){InvalidateRect(hwnd,NULL,FALSE);return 0;}}hold_video_frame();if(!slide_transition_pending)advance_slide();return 0;}if(flags&MF_SOURCE_READERF_ENDOFSTREAM){if(s)IMFSample_Release(s);hold_video_frame();if(!slide_transition_pending)advance_slide();return 0;}if(!s)return 0;if(video_gpu){if(video_sample)IMFSample_Release(video_sample);video_sample=s;s=NULL;updated=1;}else{if(SUCCEEDED(IMFSample_ConvertToContiguousBuffer(s,&b))&&b){hr=IMFMediaBuffer_Lock(b,&data,&max,&cur);if(SUCCEEDED(hr)){if(cur>=(DWORD)(vstride*vh)){int y;for(y=0;y<vh;y++)memcpy(video_pixels+(size_t)y*vw*4,data+(size_t)y*vstride,vw*4);updated=1;}IMFMediaBuffer_Unlock(b);}IMFMediaBuffer_Release(b);}IMFSample_Release(s);}if(!updated)return 0;video_frame_seq++;if(!video_have_clock){video_first_timestamp=timestamp;video_clock_start=GetTickCount64();video_start_tick=GetTickCount();video_have_clock=1;}if(!audio_started){audio_start(current_video_path);audio_started=1;}video_due=video_clock_start+(ULONGLONG)((timestamp-video_first_timestamp)/10000);return 1;}
 #endif
+/* ===== 幻灯片切换、媒体选择与菜单命令 ===== */
 /* 中文说明：加载当前图片布局需要的图片数据。 */
 static void load_pictures(void){request_pictures();}
 /* 中文说明：图片就绪后提交切页并保留旧画面直至替换。 */
@@ -143,6 +147,7 @@ static void select_layout(int target){int slots,started;if(target<0||target>=MYS
 static void dispatch_menu_command(HWND owner,UINT command){if(command==MENU_CMD_FULLSCREEN)set_fullscreen(!fullscreen);else if(command==MENU_CMD_RANDOM)toggle_photo_order();else if(command>=MENU_CMD_LAYOUT_BASE&&command<MENU_CMD_LAYOUT_BASE+MYSEE_LAYOUT_COUNT)select_layout((int)(command-MENU_CMD_LAYOUT_BASE));else if(command>=MENU_CMD_SLIDE_BASE&&command<MENU_CMD_SLIDE_BASE+(sizeof(slide_menu_seconds)/sizeof(slide_menu_seconds[0])))set_slide_interval(slide_menu_seconds[command-MENU_CMD_SLIDE_BASE]);(void)owner;}
 /* 中文说明：显示包含播放设置的右键菜单。 */
 static void show_context_menu(HWND owner,LPARAM coords){HMENU menu=CreatePopupMenu(),layouts=CreatePopupMenu(),slides=CreatePopupMenu();POINT pt;UINT command=0;unsigned int i;if(!menu||!layouts||!slides){if(menu)DestroyMenu(menu);if(layouts)DestroyMenu(layouts);if(slides)DestroyMenu(slides);return;}AppendMenuW(menu,MF_STRING|(fullscreen?MF_CHECKED:0),MENU_CMD_FULLSCREEN,L"全屏");AppendMenuW(menu,MF_STRING|(photo_random?MF_CHECKED:0),MENU_CMD_RANDOM,L"随机选图");for(i=0;i<MYSEE_LAYOUT_COUNT;i++)AppendMenuW(layouts,MF_STRING|(layout_id==(int)i?MF_CHECKED:0),MENU_CMD_LAYOUT_BASE+i,layout_menu_names[i]);AppendMenuW(menu,MF_POPUP|MF_STRING,(UINT_PTR)layouts,L"布局");for(i=0;i<sizeof(slide_menu_seconds)/sizeof(slide_menu_seconds[0]);i++){wchar_t label[32];UINT flags=MF_STRING|(slide_seconds==slide_menu_seconds[i]?MF_CHECKED:0);if(slide_menu_seconds[i])wsprintfW(label,L"%u 秒",slide_menu_seconds[i]);else lstrcpyW(label,L"0 秒（停止）");AppendMenuW(slides,flags,MENU_CMD_SLIDE_BASE+i,label);}AppendMenuW(menu,MF_POPUP|MF_STRING,(UINT_PTR)slides,L"幻灯片时间");pt.x=(short)LOWORD(coords);pt.y=(short)HIWORD(coords);ClientToScreen(owner,&pt);SetForegroundWindow(owner);command=TrackPopupMenu(menu,TPM_RIGHTBUTTON|TPM_RETURNCMD,pt.x,pt.y,0,owner,NULL);if(command)dispatch_menu_command(owner,command);DestroyMenu(menu);PostMessageW(owner,WM_NULL,0,0);}
+/* ===== 图片裁剪与人脸保护调试 ===== */
 /* 中文说明：计算填满显示格且符合保护条件的源裁剪矩形。 */
 static void fit_crop_to_cell(RECT *crop,RECT d){int dw=d.right-d.left,dh=d.bottom-d.top,cw=crop->right-crop->left,ch=crop->bottom-crop->top;if(dw<=0||dh<=0||cw<=0||ch<=0)return;if((int64_t)cw*dh>(int64_t)ch*dw){int nw=(int)((int64_t)ch*dw/dh);if(nw<1)nw=1;crop->left+=(cw-nw)/2;crop->right=crop->left+nw;}else{int nh=(int)((int64_t)cw*dh/dw);if(nh<1)nh=1;crop->top+=(ch-nh)/2;crop->bottom=crop->top+nh;}}
 /* 中文说明：根据图片尺寸和保护框计算显示格裁剪区域。 */
@@ -166,6 +171,7 @@ static int trace_face_command(const wchar_t*arg){wchar_t path[MAX_PATH];const wc
    image row would add work and make the storage convention less intuitive.
    If changing this formula, re-test cropped images on Windows and compatibility
    layers; do not infer source-Y behavior from whole-image draws at (0,0). */
+/* ===== GDI 场景绘制与诊断叠层 ===== */
 /* 中文说明：使用 GDI 将图像源矩形绘制到目标显示格。 */
 static void draw_bitmap(HDC dc,RECT d,int sw,int sh,const unsigned char*px,RECT crop){BITMAPINFO bi;int dw=d.right-d.left,dh=d.bottom-d.top,src_y=sh-crop.bottom;ZeroMemory(&bi,sizeof(bi));bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);bi.bmiHeader.biWidth=sw;bi.bmiHeader.biHeight=-sh;bi.bmiHeader.biPlanes=1;bi.bmiHeader.biBitCount=32;bi.bmiHeader.biCompression=BI_RGB;SetStretchBltMode(dc,HALFTONE);SetBrushOrgEx(dc,0,0,NULL);{int ret=StretchDIBits(dc,d.left,d.top,dw,dh,crop.left,src_y,crop.right-crop.left,crop.bottom-crop.top,px,&bi,DIB_RGB_COLORS,SRCCOPY);
 #ifdef MYSEE_TRACE_FACE
@@ -194,6 +200,7 @@ static void paint(HWND w){
     dc=CreateCompatibleDC(target);backbmp=CreateCompatibleBitmap(target,r.right-r.left,r.bottom-r.top);if(!dc||!backbmp){if(backbmp)DeleteObject(backbmp);if(dc)DeleteDC(dc);dc=target;}else{oldbmp=SelectObject(dc,backbmp);}if(video_frame_seq!=video_painted_seq&&video_phase){video_painted_seq=video_frame_seq;stats_present_count++;}paint_items(dc,r,0);draw_stats(dc);
     if(dc!=target){BitBlt(target,0,0,r.right-r.left,r.bottom-r.top,dc,0,0,SRCCOPY);SelectObject(dc,oldbmp);DeleteObject(backbmp);DeleteDC(dc);}EndPaint(w,&ps);
 }
+/* ===== 全屏控制、窗口消息与程序入口 ===== */
 /* 中文说明：切换窗口和全屏显示状态。 */
 static void set_fullscreen(int yes){fullscreen=yes;if(yes){SetWindowLongPtrW(hwnd,GWL_STYLE,WS_POPUP|WS_VISIBLE);SetWindowPos(hwnd,HWND_NOTOPMOST,0,0,GetSystemMetrics(SM_CXSCREEN),GetSystemMetrics(SM_CYSCREEN),SWP_FRAMECHANGED|SWP_SHOWWINDOW);}else{SetWindowLongPtrW(hwnd,GWL_STYLE,WS_OVERLAPPEDWINDOW|WS_VISIBLE);SetWindowPos(hwnd,HWND_NOTOPMOST,80,80,1024,720,SWP_FRAMECHANGED|SWP_SHOWWINDOW);}}
 /* 中文说明：处理窗口消息、键鼠输入、定时器和绘制事件。 */

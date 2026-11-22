@@ -8,6 +8,8 @@
 
 源码文件职责、正式 map 节区和无 LTO 诊断构建的函数尺寸见[源码与体积分析](docs/source_code_overview.md)。
 
+编译体积候选项的双架构实测、运行库依赖对比和后续优化方向见[体积优化复核](docs/size_optimization_audit.md)。
+
 ## 构建
 
 ```powershell
