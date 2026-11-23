@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$BuildRoot)
+param([Parameter(Mandatory=$true)][string]$BuildRoot,[switch]$UseCrinkler,[ValidateRange(0,120)][int]$MediaRuntimeSeconds=0)
 $ErrorActionPreference='Stop'
 
 Add-Type -TypeDefinition @'
@@ -37,7 +37,7 @@ public static class MySeeFolderDialogProbe {
 
 $runId=[guid]::NewGuid().ToString('N')
 foreach($arch in @('x86','x64')) {
-  $exe=Join-Path $BuildRoot "$arch\MySee.exe"
+  $exe=if($arch -eq 'x86' -and $UseCrinkler){Join-Path $BuildRoot 'x86-crinkler\MySee.exe'}else{Join-Path $BuildRoot "$arch\MySee.exe"}
   if(-not(Test-Path -LiteralPath $exe)) { throw "Missing executable: $exe" }
   $emptyDir=Join-Path $env:TEMP "MySee-folder-picker-smoke-$runId-$arch"
   if(Test-Path -LiteralPath $emptyDir) { throw "Refusing to reuse existing test folder: $emptyDir" }
@@ -65,9 +65,24 @@ foreach($arch in @('x86','x64')) {
   }
 }
 
+if($MediaRuntimeSeconds -gt 0) {
+  $exe=if($UseCrinkler){Join-Path $BuildRoot 'x86-crinkler\MySee.exe'}else{Join-Path $BuildRoot 'x86\MySee.exe'}
+  $mediaDir=Join-Path (Split-Path $PSScriptRoot -Parent) 'tests\sample-set'
+  $process=Start-Process -FilePath $exe -WorkingDirectory $mediaDir -WindowStyle Hidden -PassThru
+  try {
+    Start-Sleep -Seconds $MediaRuntimeSeconds
+    $process.Refresh()
+    if($process.HasExited) { throw "x86 media runtime smoke exited early with code $($process.ExitCode)" }
+    "PASS x86 player remained alive for $MediaRuntimeSeconds seconds in the JPEG+MP4 sample directory"
+  }
+  finally {
+    if(-not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+  }
+}
+
 $sampleSource=Join-Path (Split-Path $PSScriptRoot -Parent) 'tests\sample-set\sample1.jpg'
 foreach($arch in @('x86','x64')) {
-  $exe=Join-Path $BuildRoot "$arch\MySee.exe"
+  $exe=if($arch -eq 'x86' -and $UseCrinkler){Join-Path $BuildRoot 'x86-crinkler\MySee.exe'}else{Join-Path $BuildRoot "$arch\MySee.exe"}
   $mediaDir=Join-Path $env:TEMP "MySee-picker-menu-smoke-$runId-$arch"
   if(Test-Path -LiteralPath $mediaDir) { throw "Refusing to reuse existing test folder: $mediaDir" }
   New-Item -ItemType Directory -Path $mediaDir | Out-Null
@@ -95,8 +110,16 @@ foreach($arch in @('x86','x64')) {
     }
     if($dialog -eq [IntPtr]::Zero) { throw "$arch L key did not create a folder dialog" }
     [void][MySeeFolderDialogProbe]::PostMessage($dialog,0x0111,[IntPtr]1,[IntPtr]0)
-    Start-Sleep -Milliseconds 500
-    if($process.HasExited) { throw "$arch player exited after accepting the L-key folder selection" }
+    $dialogClosed=$false
+    $deadline=[DateTime]::UtcNow.AddSeconds(5)
+    while([DateTime]::UtcNow -lt $deadline) {
+      if([MySeeFolderDialogProbe]::FindDialog([uint32]$process.Id) -eq [IntPtr]::Zero) { $dialogClosed=$true; break }
+      Start-Sleep -Milliseconds 100
+    }
+    if(-not $dialogClosed) { throw "$arch L-key folder dialog did not close after accepting" }
+    Start-Sleep -Milliseconds 200
+    $process.Refresh()
+    if($process.HasExited) { throw "$arch player exited (code $($process.ExitCode)) after accepting the L-key folder selection" }
     [void][MySeeFolderDialogProbe]::PostMessage($main,0x0205,[IntPtr]1,[IntPtr]0x00500050)
     $menu=[IntPtr]::Zero
     $deadline=[DateTime]::UtcNow.AddSeconds(5)

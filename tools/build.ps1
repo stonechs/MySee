@@ -19,3 +19,6 @@ foreach($a in $arches){
   $file=Get-Item $out
   "${a}: $($file.Length) bytes ($([math]::Round($file.Length/1024,2)) KiB)"
 }
+if($Arch -ne 'x64'){
+  & (Join-Path $PSScriptRoot 'build_crinkler.ps1') -OutputRoot $OutputRoot
+}

@@ -1,8 +1,8 @@
 # MySee 项目状态
 
-更新日期：2026-11-22
+更新日期：2026-11-23
 当前版本：V1.2.0
-最新阶段：27，V1.2.3 旧式 Windows 原生文件夹选择框（本地验证，未发布）
+最新阶段：28，Crinkler x86 构建与后台回归（完成，未发布）
 阶段15实现提交：`131f165`
 阶段16实现提交：`12380de`
 阶段17实现提交：`bce85ba`
@@ -37,6 +37,8 @@
 - 详细记录见[阶段25报告](../reports/阶段25-文件夹选择与右键菜单.md)。
 
 ## 当前状态
+
+- 2026-11-23 阶段28：Crinkler x86 访问冲突已定位为 stb_image 的 MSVC TLS 配置变量与 Crinkler 缺少 PE TLS 目录不兼容。由于 MySee 不使用相关 setter，`/DSTBI_NO_THREAD_LOCALS` 后静态 CRT 自定义入口版本通过 x86 文件夹选择/菜单后台冒烟；Crinkler SLOW 实际输出 27,543 B。x86/x64 正常版为 115,712/113,664 B。测试样例目录中进程运行 8 秒未崩溃；这不是画面质量或视频流畅度验收。普通 GCC x86/x64 仍导入 UCRT API Set 与 Windows 系统 DLL；Crinkler 则由系统 `msvcrt.dll` 提供基础 CRT 导入。详见[阶段28报告](../reports/阶段28-Crinkler-x86构建.md)及[构建环境记录](environment.md)。
 
 - 2026-11-22：新增 stb_image/WIC JPEG 解码速度基准。对同一批 78 张、161.74 MP 照片各测 5 次，WIC 均值为 x86 13.346 ms/张、x64 11.963 ms/张；stb_image 为 37.075 / 31.736 ms/张，WIC 分别快约 2.78 / 2.65 倍。两者均 78/78 解码成功且尺寸一致；测试不含缩放和人脸检测，程序仍使用 stb_image。可复跑脚本 `tools/benchmark_jpeg_decode.ps1`，详见[基准报告](wic_stb_decode_benchmark.md)。实现提交：`74cf24b`。
 - 2026-11-22：复核源码模块边界和可执行体积优化。`src/main.c` 已按功能段加导航标题；`-Wl,--relax`、`-fno-math-errno` 及组合实测在 x86/x64 均没有改变 EXE 或 `.text` 字节数。动态运行库虽使 x64 EXE 降到 76,800 B，但引入 72,171 B 的 `libwinpthread-1.dll`，不适合单 EXE 分发。LBP 数据压缩收益约 1.8–2.0 KiB（未计解压代码）；WIC 解码速度优势已实测，正式集成后的体积与图像兼容性待评估。分区标题只改注释，x86/x64 构建的 EXE 哈希与 V1.2.3 完全相同；双架构无界面回归通过，未改运行逻辑或正式构建参数。详见[体积优化复核](size_optimization_audit.md)。实现提交：`6530fe8`。

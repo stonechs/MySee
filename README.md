@@ -18,7 +18,7 @@ WIC 与 stb_image 的 JPEG 解码速度实测见[解码基准报告](docs/wic_st
 powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V1.2.3
 ```
 
-需要 WinLibs i686 GCC（当前脚本默认 `D:\tools\winlibs-i686\toolchain\mingw32\bin\gcc.exe`）和 x64 WinLibs GCC 可在 PATH 中找到。Media Foundation 由 Windows 提供；本程序不内置视频解码器。
+需要 WinLibs i686 GCC（当前脚本默认 `D:\tools\winlibs-i686\toolchain\mingw32\bin\gcc.exe`）和 x64 WinLibs GCC 可在 PATH 中找到。默认 `all` 或 `x86` 构建还会使用 Crinkler 3.0b 和 Visual Studio 2022 C++ x86 工具链生成 `x86-crinkler\MySee.exe`；要求本机安装 VS C++ x86/x64 Build Tools 和 Windows 10 SDK。Crinkler 版对 stb_image 禁用未使用的线程局部配置变量，目标为 Windows 10/11；其 C 运行库函数由静态库和系统 `msvcrt.dll` 提供。仅构建 x64 时不会生成 Crinkler 版本。Media Foundation 由 Windows 提供；本程序不内置视频解码器。
 
 ## 基本操作（首版实现目标）
 
