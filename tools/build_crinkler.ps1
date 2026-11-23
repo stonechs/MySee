@@ -1,4 +1,4 @@
-param([string]$OutputRoot='build')
+param([string]$OutputRoot='build',[ValidateRange(1,512)][int]$HashSize=32)
 $ErrorActionPreference='Stop'
 
 $repoRoot=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -61,7 +61,7 @@ try{
     '/SUBSYSTEM:WINDOWS',
     '/COMPMODE:SLOW',
     '/ORDERTRIES:10',
-    '/HASHSIZE:32',
+    "/HASHSIZE:$HashSize",
     '/HASHTRIES:100',
     '/TRANSFORM:CALLS',
     '/PRINT:IMPORTS',
