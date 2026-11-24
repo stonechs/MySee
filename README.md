@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-当前正式发布版本为 V1.2.0，新增 Q 键切换随机/顺序选图。后续开发阶段加入文件夹选择和右键菜单（V1.2.1），并将选择框简化为无额外对话框线程的旧式 Windows 原生文件夹树（V1.2.3）；空目录启动冒烟测试通过。详见[阶段25报告](reports/阶段25-文件夹选择与右键菜单.md)、[阶段26报告](reports/阶段26-文件夹选择框冒烟修复.md)和[阶段27报告](reports/阶段27-旧式原生文件夹选择框.md)。此前的视频裁剪策略见[阶段23报告](reports/阶段23-视频过度裁剪跳过.md)，GDI 行序和坐标兼容说明见[阶段20报告](reports/阶段20-GDI坐标兼容说明与回归.md)及[阶段19报告](reports/阶段19-GDI裁剪坐标修正.md)。
+当前正式版本为 V2.0。除常规 x86/x64 版本外，另提供使用 Crinkler 3.0b、32 MB 哈希表构建的紧凑 x86 版本。三个交付件及实测大小、校验值和后台测试见 [V2.0 发布记录](reports/V2.0-发布记录.md)。文件夹选择改进见[阶段25报告](reports/阶段25-文件夹选择与右键菜单.md)、[阶段26报告](reports/阶段26-文件夹选择框冒烟修复.md)和[阶段27报告](reports/阶段27-旧式原生文件夹选择框.md)。视频裁剪策略见[阶段23报告](reports/阶段23-视频过度裁剪跳过.md)，GDI 行序和坐标兼容说明见[阶段20报告](reports/阶段20-GDI坐标兼容说明与回归.md)及[阶段19报告](reports/阶段19-GDI裁剪坐标修正.md)。
 
 源码文件职责、正式 map 节区和无 LTO 诊断构建的函数尺寸见[源码与体积分析](docs/source_code_overview.md)。
 
@@ -15,10 +15,10 @@ WIC 与 stb_image 的 JPEG 解码速度实测见[解码基准报告](docs/wic_st
 ## 构建
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V1.2.3
+powershell -ExecutionPolicy Bypass -File tools\build.ps1 -Arch all -OutputRoot build\V2.0
 ```
 
-需要 WinLibs i686 GCC（当前脚本默认 `D:\tools\winlibs-i686\toolchain\mingw32\bin\gcc.exe`）和 x64 WinLibs GCC 可在 PATH 中找到。默认 `all` 或 `x86` 构建还会使用 Crinkler 3.0b 和 Visual Studio 2022 C++ x86 工具链生成 `x86-crinkler\MySee.exe`；要求本机安装 VS C++ x86/x64 Build Tools 和 Windows 10 SDK。Crinkler 版对 stb_image 禁用未使用的线程局部配置变量，目标为 Windows 10/11；其 C 运行库函数由静态库和系统 `msvcrt.dll` 提供。仅构建 x64 时不会生成 Crinkler 版本。Media Foundation 由 Windows 提供；本程序不内置视频解码器。
+需要 WinLibs i686 GCC（当前脚本默认 `D:\tools\winlibs-i686\toolchain\mingw32\bin\gcc.exe`）和 PATH 中的 x64 WinLibs GCC。`-Arch all` 或 `-Arch x86` 会额外使用 Crinkler 3.0b 和 Visual Studio 2022 C++ x86 工具链生成 `x86-crinkler\MySee.exe`，默认 `/HASHSIZE:32`；要求 VS C++ x86/x64 Build Tools 和 Windows 10 SDK。Crinkler 版对 stb_image 禁用未使用的线程局部配置变量，使用静态 CRT 代码及系统 `msvcrt.dll` 基础函数。`-Arch x64` 只构建常规 x64。Media Foundation 由 Windows 提供；程序不内置视频解码器。
 
 ## 基本操作（首版实现目标）
 
